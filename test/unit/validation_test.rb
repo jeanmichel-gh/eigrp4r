@@ -45,6 +45,29 @@ class Validation_Test < Test::Unit::TestCase
     assert_equal [:ack_on_multicast], found.uniq
   end
 
+  # 6.5: one counter per sender, for all its neighbors, so a neighbor sees
+  # gaps: in this capture 10.88.0.13 sends 10.88.0.12 sequence 1, then 3,
+  # and FRR takes 3 and acknowledges it. Each receiver's last sequence is
+  # kept here as a receiver keeps it; none of FRR's packets is out of
+  # order.
+  def test_frrs_sequence_numbers_have_gaps_and_are_in_order
+    routers = %w[10.88.0.11 10.88.0.12 10.88.0.13]
+    last = {}
+    found = []
+    Pcap.eigrp('test/fixtures/frr-plain.pcap').each do |x|
+      pk = Packet.new(x.payload)
+      next if pk.sequence.zero?
+
+      receivers = x.destination == '224.0.0.10' ? routers - [x.source] : [x.destination]
+      receivers.each do |r|
+        found.concat(names(pk, last_sequence: last[[x.source, r]]))
+        last[[x.source, r]] = pk.sequence
+      end
+    end
+    assert_not_include found, :out_of_order
+    assert_include found, :duplicate, 'FRR multicasts again an UPDATE it had sent by unicast'
+  end
+
   # FRR's eigrpd 10.7.1 signs its HELLOs. With HMAC-SHA-256 it sends its
   # UPDATEs with no authentication TLV at all, which 6.7.2 has us
   # discard: recorded here for step 7, which confirms authentication on
@@ -152,10 +175,11 @@ class Validation_Test < Test::Unit::TestCase
   end
 
   def test_out_of_order
-    assert_equal [:out_of_order], names(update(sequence: 7), last_sequence: 5)
     assert_equal [:out_of_order], names(update(sequence: 4), last_sequence: 5)
+    assert_equal [:out_of_order], names(update(sequence: 0xffff_fff0), last_sequence: 5), 'before a wrap'
+    assert_empty names(update(sequence: 7), last_sequence: 5), '6.5: a gap is in order'
     assert_empty names(update(sequence: 6), last_sequence: 5)
-    assert_equal :drop, Validation.decide(update(sequence: 7), last_sequence: 5)
+    assert_equal :drop, Validation.decide(update(sequence: 4), last_sequence: 5)
   end
 
   # 5.2: the sequence wraps to one, never zero; zero is unreliable and
@@ -163,6 +187,13 @@ class Validation_Test < Test::Unit::TestCase
   def test_the_sequence_wraps_to_one
     assert_empty names(update(sequence: 1), last_sequence: 0xffff_ffff)
     assert_empty names(hello, last_sequence: 5), 'sequence 0'
+  end
+
+  # 5.3.3: an INIT UPDATE starts the count again; its repeat is still a
+  # duplicate.
+  def test_an_init_update_is_never_out_of_order
+    assert_empty names(update(flags: [:init], sequence: 90), last_sequence: 5)
+    assert_equal [:duplicate], names(update(flags: [:init], sequence: 5), last_sequence: 5)
   end
 
   def test_update_from_pending
@@ -199,7 +230,7 @@ class Validation_Test < Test::Unit::TestCase
   def test_strict_policy_escalates_only_ack_on_multicast
     assert_equal :discard, Validation.decide(update(ack: 2), policy: :strict, multicast: true)
     assert_equal :accept, Validation.decide(update, policy: :strict, neighbor: :pending), 'the RFC gives the action'
-    assert_equal :drop, Validation.decide(update(sequence: 7), policy: :strict, last_sequence: 5)
+    assert_equal :drop, Validation.decide(update(sequence: 4), policy: :strict, last_sequence: 5)
     assert_equal [:ack_on_multicast], Validation::STRICT.keys
   end
 

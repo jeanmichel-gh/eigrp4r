@@ -197,16 +197,25 @@ module EIGRP
 
     # 5.2: a receiver "will drop packets that are received out of order",
     # and "Duplicate packets are also discarded upon receipt", and
-    # acknowledged. The next sequence after the last wraps to one, never
-    # zero. The one already taken is a duplicate; any other but the next
-    # is out of order.
+    # acknowledged. 6.5 makes the sequence number "unique with respect to
+    # a sending router": one counter for all its neighbors, so a neighbor
+    # sees gaps (FRR's do, test/fixtures/frr-plain.pcap). The one already
+    # taken is a duplicate; one older than it, in sequence space, is out
+    # of order; any newer one is in order. An UPDATE with the INIT-Flag
+    # starts the count again (5.3.3: the neighbor may have gone down and
+    # come back up), so it is only ever a duplicate.
     def check_sequence(pk, last, add)
-      expected = last == 0xffff_ffff ? 1 : last + 1
       if pk.sequence == last
         add.(:duplicate, "sequence #{pk.sequence}, already taken")
-      elsif pk.sequence != expected
-        add.(:out_of_order, "sequence #{pk.sequence}, not the next, #{expected}")
+      elsif !newer?(pk.sequence, last) && !pk.init?
+        add.(:out_of_order, "sequence #{pk.sequence}, older than the last taken, #{last}")
       end
+    end
+
+    # Whether sequence +a+ comes after +b+: less than half the 32-bit space
+    # ahead, so the count may wrap (5.2: to one, never zero).
+    def newer?(a, b)
+      ((a - b) % 0x1_0000_0000).between?(1, 0x7fff_ffff)
     end
   end
 end
