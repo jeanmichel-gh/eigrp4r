@@ -264,8 +264,12 @@ module EIGRP
     end
 
     def passive(d, kind, nb)
-      fs = feasible(d)
       successor = d.successors.include?(nb)
+      # 3.3: the route stays Passive "if, after the topology change, the
+      # neighbor providing the least cost path meets the Feasibility
+      # Condition" (3.2's successor). A QUERY from another neighbor leaves
+      # the successor as it is (1): any feasible successor will do.
+      fs = kind == :query && !successor ? feasible(d) : least_cost_feasible(d)
       if !fs.empty?
         kind == :query && !successor ? query_from_other(d, nb, fs) : change_with_feasible_successor(d, kind, nb, fs)
       elsif d.successors.empty?
@@ -351,8 +355,9 @@ module EIGRP
     end
 
     # (6) A QUERY from another neighbor while Active: recorded, and a REPLY
-    # with the distance the route went Active with.
+    # with the distance through the successor as it is now.
     def query_from_other_while_active(d, nb)
+      report_current(d)
       reply(d, nb)
       transition(d, 6, :active)
     end
@@ -386,12 +391,14 @@ module EIGRP
     # (11) Every REPLY in after a change while Active, and no feasible
     # successor: a new QUERY, oij 1.
     def no_feasible_successor_after_change(d)
+      report_current(d)
       query(d, 1, 11)
     end
 
     # (12) Every REPLY in, the successor having queried, and no feasible
     # successor: a new QUERY, oij 3, the successor left out again.
     def no_feasible_successor_after_its_query(d)
+      report_current(d)
       query(d, 3, 12, split: d.querier)
     end
 
@@ -433,6 +440,13 @@ module EIGRP
       usable(d).select { |p| p.rd < d.fd }
     end
 
+    # The feasible paths at the least CD of all usable paths; none when a
+    # path that fails the FC is cheaper than every one that meets it.
+    def least_cost_feasible(d)
+      least = usable(d).map(&:cd).min
+      feasible(d).select { |p| p.cd == least }
+    end
+
     def go_active(d, oij, number, querier: nil, split: nil)
       d.state = :active
       d.querier = querier
@@ -460,6 +474,18 @@ module EIGRP
       end
       start_sia(d)
       all_replied(d) if d.pending.empty?
+    end
+
+    # While Active, what we report is the distance through the successor
+    # as it is now: 3.2 keeps the successor and the FD as they were and
+    # reflects what is learned "only in CDs", the successor's among them.
+    # A REPLY with the distance the route went Active with, sent after the
+    # successor has said it lost the route, lets the querier take us as
+    # its successor while we take it: a loop, then each Active on the
+    # other's QUERY with neither able to reply (test/functional/
+    # property_test.rb, seeds 158 and 240 before this).
+    def report_current(d)
+      d.advertised = through_successors(d)
     end
 
     # Every QUERY we were sent while Active is answered here, once.

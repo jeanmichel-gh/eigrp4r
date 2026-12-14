@@ -88,13 +88,13 @@ QUERY came from the successor.
 | (3) | `query_from_successor` | Passive | a QUERY from the successor, no feasible successor: Active, oij 3, QUERY to all but it |
 | (4) | `successor_lost` | Passive | any other change, no feasible successor: Active, oij 1, QUERY to all |
 | (5) | `query_from_successor_while_active` | Active | oij 2; its REPLY goes once Passive |
-| (6) | `query_from_other_while_active` | Active | REPLY with the distance the route went Active with |
+| (6) | `query_from_other_while_active` | Active | REPLY with the distance through the successor as it is now |
 | (7) | `change_while_active` | Active | recorded only |
 | (8) | `replied` | Active | a REPLY, or the neighbor gone: its flag cleared |
 | (9) | `successor_link_after_our_query` | Active, oij 1 | the successor's link failed or grew: as its REPLY, oij 0 |
 | (10) | `successor_link_after_its_query` | Active, oij 3 | the same: as its REPLY, oij 2 |
-| (11) | `no_feasible_successor_after_change` | Active, oij 0 | all replied, FC not met: QUERY again, oij 1 |
-| (12) | `no_feasible_successor_after_its_query` | Active, oij 2 | all replied, FC not met: QUERY again, oij 3 |
+| (11) | `no_feasible_successor_after_change` | Active, oij 0 | all replied, FC not met: QUERY again, oij 1, with the distance through the successor now |
+| (12) | `no_feasible_successor_after_its_query` | Active, oij 2 | all replied, FC not met: QUERY again, oij 3, with the distance through the successor now |
 | (13) | `all_replied_to_its_query` | Active, oij 3 | Passive, FD reset, REPLY to the old successor |
 | (14) | `feasible_after_change` | Active, oij 0 | Passive, FC met |
 | (15) | `all_replied_to_our_query` | Active, oij 1 | Passive, FD reset |
@@ -106,6 +106,25 @@ from ... the successor during ACTIVE state". Every QUERY received while
 Active is answered once the route is Passive, whatever the transition,
 so no neighbor waits on us into its own SIA. With no neighbor left to
 ask, (11)'s QUERY goes to nobody, and (15) follows.
+
+What an Active route reports, in (6)'s REPLY and in the new QUERY of
+(11) and (12), is the distance through its successor as it is then, not
+the distance the route went Active with. 3.2 keeps the successor and the
+FD while Active and reflects what is learned "only in CDs"; the
+successor's CD is one of them. RFC 7868 does not say which distance a
+REPLY sent while Active carries. With the one the route went Active
+with, the property test (`test/functional/property_test.rb`) found two
+Active routers reply each other a distance through a successor that had
+already reported the route lost; each then took the other as successor,
+a loop, and on other topologies four routers stayed Active, each on its
+successor's QUERY, waiting on the next for ever: 2 and 9 of 1000
+topologies. With the distance through the successor now, none of 1000.
+
+The route stays Passive only while a neighbor giving the least cost
+meets the Feasibility Condition (3.2, 3.3): a successor whose own link
+grows, with a cheaper path that fails the FC, takes the route Active
+under (4). A QUERY from another neighbor (1) leaves the successor as it
+is, and any feasible successor will do.
 
 ## The active time
 
@@ -150,3 +169,35 @@ test. `test/unit/router_test.rb` runs 3.6's worked example, Figures 2 to
 4, on `test/support/wire.rb`, and a neighbor that never replies through
 to its reset. `test/unit/docs/dual_doc_test.rb` holds this document's
 tables to the code.
+
+`test/functional/property_test.rb` is the property test of routescope
+`docs/design/eigrp.md`, "Tests". It builds 300 random topologies of 3 to
+8 routers, each with a loopback network, links of random delay between
+them, and our `Router` on `test/support/wire.rb` and a manual clock. Once
+each has converged, it makes one random change: a link cut silently (the
+hold time finds it), a link cut with the carrier lost (both ends reset
+the neighbor at once), a link's delay changed, or a router's network
+withdrawn. It then holds, at every event until every destination is
+Passive again:
+
+- no loop in the next hops installed for any destination;
+- no next hop through a failed link once the router has lost the
+  neighbor on it.
+
+And once Passive, every router reaches each destination that is still
+reachable through shortest paths only, at most four, and has no route to
+the others. Not through every equal-cost path: one whose RD is not below
+the FD fails the FC, and the FD does not grow while Passive.
+
+Each topology has its own seed, `EIGRP4R_SEED` (1 by default) plus its
+number, and a failure names the seed, the links and the change, so it
+can be run again. `EIGRP4R_TOPOLOGIES` sets how many run. 300 take about
+12 s; seeds 1 to 1000 and 5001 to 6000 passed.
+
+It found the two departures this document's transitions section
+describes: the route left Passive on a feasible successor while a
+cheaper path failed the FC, and an Active route reported the distance it
+went Active with. It catches a FC of `<=` and a FC left out (loops, and
+routes that never go Passive) and a Passive state kept on any feasible
+successor. Split horizon it does not catch: the FC keeps the routes loop
+free without it, and `dual_test.rb` holds it.
