@@ -39,7 +39,7 @@ time would, with the reason given: `EIGRP::Router` passes
 | `hold_time` | 15 | the Hold Time we advertise: three HELLO intervals (5.3.2) |
 | `rto_min`, `rto_max` | 0.2 s, 5 s | the bounds of one try's retransmission timeout |
 | `rto_factor` | 6 | the RTO is this times the SRTT |
-| `retries` | 16 | tries without an acknowledgment before the neighbor is reset |
+| `retries` | 16 | transmissions of a packet in all, the first send included (one send and 15 retransmissions), before the neighbor is reset with no acknowledgment; with the RTO at 5 s, the last at 75 s and the reset at 80 s |
 
 Before any round trip is measured, the RTO is `rto_max`. This matches
 Figure 9, which retransmits "5 seconds later". The SRTT is smoothed as

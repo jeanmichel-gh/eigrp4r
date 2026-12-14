@@ -71,8 +71,10 @@ module EIGRP
     #                 (docs/design/eigrp.md: from 200 ms up to 5 s)
     # rto_factor      the RTO is this times the SRTT; RFC 7868 gives no
     #                 formula, so it is a setting
-    # retries         tries without an acknowledgment before the neighbor
-    #                 is reset (16)
+    # retries         transmissions of a packet in all, the first send
+    #                 included, before the neighbor is reset with no
+    #                 acknowledgment (16: one send and 15 retransmissions,
+    #                 docs/transport.md)
     SETTINGS = { hello_interval: 5.0, hold_time: 15, rto_min: 0.2, rto_max: 5.0, rto_factor: 6.0,
                  retries: 16 }.freeze
 

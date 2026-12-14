@@ -66,7 +66,7 @@ EIGRP::Behaviour.new(:no_reply, scheduler:, as: 100,
 | Script | What the neighbor does | What RFC 7868 expects of us | Section |
 | --- | --- | --- | --- |
 | `silent` | stops sending | the neighbor goes at hold time, DUAL is told | 5.3.1 |
-| `no_ack` | never acknowledges | 16 tries, each RTO at most 5 s, so up to 80 s, then a reset | 5.2 |
+| `no_ack` | never acknowledges | 16 transmissions in all, the first send included (one send and 15 retransmissions), each RTO at most 5 s: the last at 75 s, the reset at 80 s | 5.2 |
 | `no_reply` | acknowledges a QUERY and never replies | the acknowledgment clears nothing; SIA-QUERY at half the SIA time, then stuck in active | 4.4.1 |
 | `sia_reply` | answers every SIA-QUERY with SIA-REPLY and never with REPLY | each SIA-REPLY extends the ACTIVE timer by a half-interval; after the third, stuck in active | 4.4.1.1 |
 | `k_mismatch` | sends other K-values | no adjacency | 5.3.2 |
@@ -77,10 +77,16 @@ EIGRP::Behaviour.new(:no_reply, scheduler:, as: 100,
 - `silent`, `no_ack`, `flap` and `reorder` act `after` seconds, 1 by
   default, from the neighbor's first adjacency up.
 - `no_ack` drops its ACKs and sends its other packets with
-  acknowledgment 0. 5.2's "This retransmission for each packet is tried
-  16 times" is read as 16 tries in all, each RTO at most 5 s: the reset
-  comes at most 80 s after the first, as Cisco's "16 x 5 seconds = 80
-  seconds" (`docs/transport.md`, `retries`).
+  acknowledgment 0. A packet it never acknowledges goes 16 times in
+  all, the first send included: one send and 15 retransmissions
+  (`docs/transport.md`, `retries`). With the RTO at its 5 s cap, the
+  last goes at 75 s and the neighbor is reset at 80 s. 5.2's "This
+  retransmission for each packet is tried 16 times" can also be read as
+  16 retransmissions after the first send: 17 in all, and the reset at
+  85 s. Cisco's technote 118974 says both "retransmitted at least 16
+  times" and "sent this same packet 16 times", so its 80 s does not
+  settle it; counting the copies of one sequence number in a capture of
+  a Cisco router would, and none is in the labs.
 - `no_reply` drops every REPLY and SIA-REPLY its DUAL makes; its
   `Transport` still acknowledges the QUERY.
 - `sia_reply` drops them too, and answers each SIA-QUERY with an
@@ -113,8 +119,8 @@ Each act is an `EIGRP::Behaviour::Acted` event, beside the Router's own.
   authentication until step 7.
 - `test/functional/behaviours_test.rb`: each behaviour beside our
   `Router` on `test/support/wire.rb`. Silent, the neighbor goes 15 s
-  after its last packet. An UPDATE never acknowledged is tried 16 times,
-  and the neighbor reset within 80 s. With no REPLY, an SIA-QUERY at
+  after its last packet. An UPDATE never acknowledged goes 16 times in
+  all, the first send included, and the neighbor is reset within 80 s. With no REPLY, an SIA-QUERY at
   half the active time and stuck at the whole; with SIA-REPLYs, three
   SIA-QUERYs and stuck at twice it. Other K-values form no adjacency.
   Routes sent before the INIT exchange ends wait until the neighbor is

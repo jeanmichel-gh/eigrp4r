@@ -100,8 +100,9 @@ class Behaviours_Test < Test::Unit::TestCase
     assert_nil us.kernel[P]
   end
 
-  # 5.2: an UPDATE it never acknowledges "is tried 16 times", each RTO
-  # at most 5 s, so the neighbor is reset at most 80 s after the first
+  # 5.2: an UPDATE it never acknowledges goes 16 times in all, the first
+  # send included (one send and 15 retransmissions), each RTO at most
+  # 5 s, so the neighbor is reset at most 80 s after the first
   # (docs/transport.md, retries).
   def test_no_ack_1
     pair(:no_ack, after: 1)
