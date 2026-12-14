@@ -55,6 +55,14 @@ another repository's or another protocol's.
   itself.
 - **When the first version is finished**, `develop-eigrp` is merged into
   `master` with a merge commit, by a pull request.
+- **Branch protection**, as routescope's `docs/design/develop-branch.md`
+  rule 7 (set 2026-12-14): on both branches the four `ruby 3.2` to `ruby
+  4.0` checks are required, changes come by pull request with no review
+  required, and neither branch can be deleted. The repository merges
+  with merge commits only. `master` refuses a force push, admins
+  included. `develop-eigrp` allows one, for the rebase above and only
+  that; its protection does not bind admins, since the rebased commits
+  have no checks yet when they are pushed.
 - **CI** runs on every pull request, into `develop-eigrp` or `master`,
   and on pushes to both.
 - **routescope waits for `master`.** Its required CI pins every
