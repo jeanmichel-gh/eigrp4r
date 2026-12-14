@@ -1,4 +1,4 @@
-# The fault catalog
+# The fault catalog and behaviours
 
 `EIGRP::Fault` (`eigrp/fault.rb`) is the catalog of crafted packets
 (routescope `docs/design/protocol-conventions.md`, part 3, and
@@ -49,6 +49,53 @@ receiver does.
 | `update_from_pending` | an UPDATE before the peer has sent its INIT | pending | `:record` | 5.3.4, 5.3.5 |
 | `not_in_cr_mode` | an UPDATE with the CR-Flag, to a receiver not in CR-Mode | up | `:drop` | 5.2, 6.5 |
 
+## Behaviours
+
+`EIGRP::Behaviour` (`eigrp/behaviour.rb`) is a neighbor that misbehaves
+over time, which no single packet shows. It is a correct `EIGRP::Router`,
+and its script changes what it sends: the packets its `Transport` puts
+on the wire, or the replies its DUAL makes. It answers the calls a
+Router does, so `test/support/wire.rb` runs it beside ours, and
+`eigrp4r-sim` will in step 6.
+
+```ruby
+EIGRP::Behaviour.new(:no_reply, scheduler:, as: 100,
+                     interfaces: { 'e0' => { address: '10.0.1.2' } }, output: ->(event) { ... }).start
+```
+
+| Script | What the neighbor does | What RFC 7868 expects of us | Section |
+| --- | --- | --- | --- |
+| `silent` | stops sending | the neighbor goes at hold time, DUAL is told | 5.3.1 |
+| `no_ack` | never acknowledges | 16 tries, each RTO at most 5 s, so up to 80 s, then a reset | 5.2 |
+| `no_reply` | acknowledges a QUERY and never replies | the acknowledgment clears nothing; SIA-QUERY at half the SIA time, then stuck in active | 4.4.1 |
+| `sia_reply` | answers every SIA-QUERY with SIA-REPLY and never with REPLY | each SIA-REPLY extends the ACTIVE timer by a half-interval; after the third, stuck in active | 4.4.1.1 |
+| `k_mismatch` | sends other K-values | no adjacency | 5.3.2 |
+| `skip_init` | sends routes before the INIT exchange ends | nothing sent to it until it acknowledges | 5.3.5 |
+| `flap` | withdraws and gives back a route | the route goes Active only when no feasible successor remains | 3.2 |
+| `reorder` | sends sequenced packets out of order | out-of-order ones dropped and sent again by it | 5.2 |
+
+- `silent`, `no_ack`, `flap` and `reorder` act `after` seconds, 1 by
+  default, from the neighbor's first adjacency up.
+- `no_ack` drops its ACKs and sends its other packets with
+  acknowledgment 0. 5.2's "This retransmission for each packet is tried
+  16 times" is read as 16 tries in all, each RTO at most 5 s: the reset
+  comes at most 80 s after the first, as Cisco's "16 x 5 seconds = 80
+  seconds" (`docs/transport.md`, `retries`).
+- `no_reply` drops every REPLY and SIA-REPLY its DUAL makes; its
+  `Transport` still acknowledges the QUERY.
+- `sia_reply` drops them too, and answers each SIA-QUERY with an
+  SIA-REPLY of its own, for the same routes, with the ACTIVE flag.
+- `k_mismatch` runs with K-values 1 1 1 0 0 0.
+- `skip_init` acknowledges nothing for `hold` seconds, 5 by default.
+  Our INIT waits, while its own INIT is acknowledged by us, so it comes
+  up on its side and sends its routes to a neighbor still pending.
+- `flap` takes its first connected network away and gives it back,
+  every `period` seconds, 3 by default.
+- `reorder` follows each new sequenced packet with a late copy of the
+  one before it, as if the network had held it back.
+
+Each act is an `EIGRP::Behaviour::Acted` event, beside the Router's own.
+
 ## Held by the tests
 
 - `test/unit/fault_test.rb`: each entry, in its context, makes the one
@@ -64,6 +111,17 @@ receiver does.
   only once it is up (5.3.6).
   `auth_mismatch` is not sent there: `Transport` checks no
   authentication until step 7.
+- `test/functional/behaviours_test.rb`: each behaviour beside our
+  `Router` on `test/support/wire.rb`. Silent, the neighbor goes 15 s
+  after its last packet. An UPDATE never acknowledged is tried 16 times,
+  and the neighbor reset within 80 s. With no REPLY, an SIA-QUERY at
+  half the active time and stuck at the whole; with SIA-REPLYs, three
+  SIA-QUERYs and stuck at twice it. Other K-values form no adjacency.
+  Routes sent before the INIT exchange ends wait until the neighbor is
+  up, and it gets nothing but our INIT until then. A flapping route
+  moves to the feasible successor and back with no Active state; with
+  none, we go Active when queried and the route comes back. Late copies
+  are dropped as out of order, and every route stands.
 
 Step 6 sends the same entries over the wire, through `eigrp4r-sim`, to
 `eigrp4rd`, for the fault matrix.
