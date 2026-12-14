@@ -97,6 +97,8 @@ eigrp/validation.rb EIGRP::Validation: the receive rules and the receive
                     policies
 eigrp/fault.rb      EIGRP::Fault: the catalog of crafted packets, one per
                     finding (docs/faults.md)
+eigrp/behaviour.rb  EIGRP::Behaviour: a Router whose script misbehaves over
+                    time, the eight of docs/faults.md
 eigrp/neighbor.rb   EIGRP::Neighbor: one neighbor's state, hold timer,
                     retransmission queue, SRTT and RTO, CR-Mode (5.2, 5.3)
 eigrp/transport.rb  EIGRP::Transport: neighbor discovery, the INIT
@@ -128,7 +130,8 @@ test/unit/          the unit tier: one test file per source file
 test/unit/docs/     tests that hold docs/ to the code
 test/functional/    the functional tier, one process on a manual clock:
                     faults_test.rb, each Fault sent to our Router under
-                    each policy
+                    each policy; behaviours_test.rb, each Behaviour
+                    beside our Router on test/support/wire.rb
 test/interop/       root, FRR natively in network namespaces: lab.rb,
                     speaker.rb (our Transport on a raw socket) and the
                     wire check, frr_test.rb; pair.rb, two namespaces
@@ -142,9 +145,10 @@ test/interop/       root, FRR natively in network namespaces: lab.rb,
                     gates, and frr_readings.rb, what FRR does where it
                     parts from RFC 7868, run by hand
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
-                    for tcpdump; wire.rb, routers (Transport or Router)
-                    on segments on one manual clock; core_pair.rb, two
-                    eigrp4rd Cores on one link; fake_netlink.rb, the
+                    for tcpdump; wire.rb, routers (Transport, Router or
+                    Behaviour) on segments on one manual clock;
+                    core_pair.rb, two eigrp4rd Cores on one link;
+                    fake_netlink.rb, the
                     kernel's table in memory
 test/fixtures/      captures of FRR's eigrpd, below
 docs/               building-objects.md, transport.md, dual.md, interop.md,
@@ -443,7 +447,7 @@ put RIP first.
 | 2. `Neighbor` and `Transport` on a manual clock | Built (#2); the wire check against FRR's `eigrpd` with it (#3) |
 | 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
 | 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): built (#10). 4d, `eigrp4r capture` and `to_capture` on the packet and every TLV (`docs/capture.md`): built (#11). 4e, the wire and mixed-vendor gates with `eigrp4rd` against FRR 10.5.1 and 10.7.1, and FRR's readings (`docs/interop.md`): this pull request. FRR never goes Active, so the mixed-vendor gate checks `eigrp4rd` querying FRR only; FRR querying waits for an FRR release that goes Active (the owner, 2026-12-14) |
-| 5. `Fault`, `Behaviour`, the functional tier | In three topics. 5a, `EIGRP::Fault`, one crafted packet per finding, and the functional tier with each sent to our `Router` (`docs/faults.md`): this pull request. Then 5b the eight behaviours of `docs/design/eigrp.md`, and 5c the property test on random topologies |
+| 5. `Fault`, `Behaviour`, the functional tier | In three topics. 5a, `EIGRP::Fault`, one crafted packet per finding, and the functional tier with each sent to our `Router` (`docs/faults.md`): built (#13). 5b, `EIGRP::Behaviour`, the eight of `docs/design/eigrp.md`, each beside our `Router` (`docs/faults.md`, "Behaviours"): this pull request. Then 5c the property test on random topologies |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |
 | 7. Authentication, confirmed on the wire against FRR | Not started |
 | 8, 9. routescope's integration, views and labs | After `develop-eigrp` is merged into `master` |

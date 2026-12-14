@@ -32,4 +32,6 @@ far:
   queries FRR; what FRR does where it parts from RFC 7868, measured
   (`docs/interop.md`);
 - `EIGRP::Fault`: one crafted packet for each receive rule, each sent to
-  our router under each receive policy (`docs/faults.md`).
+  our router under each receive policy; `EIGRP::Behaviour`, eight
+  neighbors that misbehave over time, each run beside it
+  (`docs/faults.md`).
