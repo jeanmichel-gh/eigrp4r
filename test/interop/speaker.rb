@@ -30,7 +30,9 @@
 #
 # It starts its HELLOs, and when a neighbor comes up sends it one UPDATE
 # with an internal route to PREFIX. Each event goes to EVENTS as a JSON
-# line. TERM says goodbye and exits.
+# line. USR1 withdraws the route, an UPDATE with it unreachable to every
+# neighbor up. It never answers a QUERY or an SIA-QUERY, though its
+# transport acknowledges each. TERM says goodbye and exits.
 
 $LOAD_PATH.unshift(File.expand_path('../..', __dir__))
 require 'eigrp4r'
@@ -86,7 +88,9 @@ scheduler = EIGRP::Runtime::Scheduler.new(clock)
 transport = EIGRP::Transport.new(scheduler: scheduler, as: Integer(as), interfaces: { ifname => address }, output: output)
 
 stop = false
+withdraw = false
 Signal.trap('TERM') { stop = true }
+Signal.trap('USR1') { withdraw = true }
 transport.start
 until stop
   due = scheduler.next_due
@@ -101,6 +105,12 @@ until stop
     transport.receive(payload, interface: ifname, source: source, multicast: dest == GROUP)
   end
   scheduler.run_due
+  next unless withdraw
+
+  withdraw = false
+  gone = route.merge(EIGRP::Metric.unreachable.to_tlv)
+  transport.neighbors.select { _1.state == :up }.each { transport.send_to(_1, { opcode: :update, tlvs: [gone] }) }
+  note.(event: 'withdrawn', prefix: prefix)
 end
 transport.stop
 note.(event: 'stopped')

@@ -50,7 +50,12 @@ class Core_Test < Test::Unit::TestCase
     t = @a.topology('192.0.2.2/32').first
     assert_equal({ prefix: '192.0.2.2/32', state: 'passive', origin: nil, fd: 30_720, successors: ['10.0.12.2'],
                    replies_awaited: [] }, t.except(:paths))
-    assert_equal [{ via: '10.0.12.2', interface: 'e0', rd: 28_160, cd: 30_720, external: false, feasible: true }], t[:paths]
+    assert_equal [{ via: '10.0.12.2', interface: 'e0', rd: 28_160, cd: 30_720, external: false, feasible: true }],
+                 t[:paths].map { _1.except(:reported, :computed) }
+    link = { mtu: 1500, reliability: 255, load: 1 }
+    assert_equal [[{ delay: 2560, bandwidth: 25_600, hop_count: 0, **link },
+                   { delay: 5120, bandwidth: 25_600, hop_count: 1, **link }]],
+                 t[:paths].map { _1.values_at(:reported, :computed) }, 'the vectors, as received and one hop further' 
     assert_equal %w[10.0.12.0/24 192.0.2.1/32 192.0.2.2/32], @a.topology.map { _1[:prefix] }.sort
     assert_raise(ArgumentError) { @a.topology('10.9.9.0/24') }
   end

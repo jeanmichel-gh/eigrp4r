@@ -130,7 +130,12 @@ test/interop/       root, FRR natively in network namespaces: lab.rb,
                     for eigrp4rd: daemon_test.rb, two eigrp4rd,
                     kernel_test.rb, their routes beside others', and
                     config_test.rb, config.* and SIGHUP; capture_test.rb,
-                    eigrp4r capture live, with tcpdump
+                    eigrp4r capture live, with tcpdump; net.rb, any
+                    number of namespaces, each eigrp4rd, FRR (natively or
+                    in EIGRP4R_FRR_IMAGE's container) or the speaker:
+                    eigrp4rd_frr_test.rb, step 4's wire and mixed-vendor
+                    gates, and frr_readings.rb, what FRR does where it
+                    parts from RFC 7868, run by hand
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
                     for tcpdump; wire.rb, routers (Transport or Router)
                     on segments on one manual clock; core_pair.rb, two
@@ -312,6 +317,8 @@ sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/daemon_test.rb
 sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/kernel_test.rb
 sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/config_test.rb
 sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/capture_test.rb
+sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/eigrp4rd_frr_test.rb
+sudo env "PATH=$PATH" EIGRP4R_FRR_IMAGE=quay.io/frrouting/frr:10.7.1 bundle exec ruby -I. test/interop/eigrp4rd_frr_test.rb
 ```
 
 `test/interop/daemon_test.rb` runs two `eigrp4rd` in network
@@ -327,6 +334,14 @@ route. On Ubuntu 26.04 unload FRR's AppArmor profile for eigrpd first
 (`sudo apparmor_parser -R /etc/apparmor.d/eigrpd`); CI does. It omits
 when it cannot run, unless `EIGRP4R_REQUIRE_FRR` is set; CI's `interop`
 job sets it and is required.
+
+`eigrp4rd_frr_test.rb` holds `eigrp4rd` to FRR: the wire gate from
+either side, and the mixed-vendor gate, `eigrp4rd`'s QUERY to FRR and
+FRR's REPLY back, with both kernels loop free and traffic through the
+new path (`docs/interop.md`). CI runs it on Ubuntu's FRR natively and
+again in `quay.io/frrouting/frr:10.7.1`. FRR as the router that queries
+is not gated: no FRR release goes Active. `frr_readings.rb` measures
+that and FRR's other departures from RFC 7868; run it by hand.
 
 The functional and lab tiers come with the steps that need them
 (routescope `docs/design/eigrp.md`, "Tests"). A tier that cannot run
@@ -416,7 +431,7 @@ put RIP first.
 | 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | Built (#1) |
 | 2. `Neighbor` and `Transport` on a manual clock | Built (#2); the wire check against FRR's `eigrpd` with it (#3) |
 | 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
-| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): built (#10). 4d, `eigrp4r capture` and `to_capture` on the packet and every TLV (`docs/capture.md`): this pull request. Then 4e the wire and mixed-vendor gates with `eigrp4rd` in the place of `test/interop/speaker.rb` |
+| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): built (#10). 4d, `eigrp4r capture` and `to_capture` on the packet and every TLV (`docs/capture.md`): built (#11). 4e, the wire and mixed-vendor gates with `eigrp4rd` against FRR 10.5.1 and 10.7.1, and FRR's readings (`docs/interop.md`): this pull request. FRR never goes Active, so the mixed-vendor gate checks `eigrp4rd` querying FRR only; FRR querying waits for an FRR release that goes Active (the owner, 2026-12-14) |
 | 5. `Fault`, `Behaviour`, the functional tier | Not started |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |
 | 7. Authentication, confirmed on the wire against FRR | Not started |

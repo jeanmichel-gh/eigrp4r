@@ -70,7 +70,7 @@ One JSON object per line, each way, as bgp4rd's and ldp4rd's:
 | Method | Params | Answers |
 | --- | --- | --- |
 | `api.info` | | the version, the methods and the event kinds |
-| `show.topology` | `prefix` | per destination: state, origin (Figure 1's oij while Active), FD, successors, each path's RD, CD and whether it is feasible, the replies awaited |
+| `show.topology` | `prefix` | per destination: state, origin (Figure 1's oij while Active), FD, successors, each path's RD, CD and whether it is feasible, with its vector as received (`reported`) and one hop further (`computed`), the replies awaited |
 | `show.neighbors` | `address` | address, interface, state (pending or up), hold time left, uptime, SRTT, RTO, queue, last sequence |
 | `show.interfaces` | | address, bandwidth, delay, MTU, passive, hello and hold, neighbors, packets awaiting acknowledgment |
 | `show.routes` | | the next hops DUAL installs, a route that is Active with none; whether each is in the kernel, why not, and the kernel's own next hops for it |
