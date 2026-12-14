@@ -48,6 +48,9 @@ module EIGRP
     # first (5.2).
     attr_accessor :last_sequence
 
+    # Whether the last packet taken from it had the INIT-Flag.
+    attr_accessor :last_init
+
     # The smoothed round trip time, nil before the first sample, and the
     # retransmission timeout of one try, in seconds.
     attr_reader :srtt, :rto
@@ -70,6 +73,7 @@ module EIGRP
       @since = now
       @queue = []
       @last_sequence = nil
+      @last_init = false
       @srtt = nil
       @rto = rto
       @cr_mode = false

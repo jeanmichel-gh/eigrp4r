@@ -53,7 +53,10 @@ no sample (Karn's rule).
   and acknowledges it. `Validation`'s `out_of_order` is therefore a
   packet older than the last one taken, in 32-bit sequence space.
   Anything newer is in order. An UPDATE with the INIT-Flag starts the
-  count again; its repeat is still a duplicate.
+  count again; its repeat is still a duplicate. An INIT repeats only an
+  INIT: FRR's eigrpd restarts an adjacency with an INIT that can carry
+  the number of the plain UPDATE before it (`docs/interop.md`), and
+  that is a restart, not a duplicate.
 - **Conditional receive.** 6.7.3 says each address in a SEQUENCE TLV "is
   a neighbor that should not enter Conditionally Received mode". 6.5
   says a router enters CR-Mode on a HELLO with a SEQUENCE TLV, and
