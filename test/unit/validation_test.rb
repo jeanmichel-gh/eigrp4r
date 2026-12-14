@@ -203,6 +203,16 @@ class Validation_Test < Test::Unit::TestCase
     assert_equal :accept, Validation.decide(update, neighbor: :pending)
   end
 
+  # 5.2 and 6.5: a CR-flagged packet is taken only in CR-Mode; 6.7.3:
+  # a neighbor the SEQUENCE TLV lists stays out of it.
+  def test_not_in_cr_mode
+    assert_equal [:not_in_cr_mode], names(update(flags: [:cr]), cr_mode: false)
+    assert_empty names(update(flags: [:cr]), cr_mode: true)
+    assert_empty names(update, cr_mode: false), 'no CR-Flag'
+    assert_empty names(update(flags: [:cr])), 'CR-Mode not given'
+    assert_equal :drop, Validation.decide(update(flags: [:cr]), cr_mode: false)
+  end
+
   def test_findings_together
     pk = hello(version: 1, as: 7, checksum: 1)
     assert_equal %i[bad_checksum bad_version as_mismatch], names(pk, as: 100)

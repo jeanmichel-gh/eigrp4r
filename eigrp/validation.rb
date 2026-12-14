@@ -48,6 +48,8 @@ module EIGRP
   #                  for duplicate and out_of_order
   #   neighbor:      :pending or :up, the sender's state; for
   #                  update_from_pending
+  #   cr_mode:       true or false, whether we are in Conditionally
+  #                  Received mode for this sender; for not_in_cr_mode
   module Validation
     # name     a Symbol, below
     # action   what RFC 7868 has the receiver do, RULES' second column
@@ -80,7 +82,8 @@ module EIGRP
       ack_on_multicast: [:record, 'RFC 7868 5.2'],
       duplicate: [:discard_and_ack, 'RFC 7868 5.2'],
       out_of_order: [:drop, 'RFC 7868 5.2'],
-      update_from_pending: [:record, 'RFC 7868 5.3.4, 5.3.5']
+      update_from_pending: [:record, 'RFC 7868 5.3.4, 5.3.5'],
+      not_in_cr_mode: [:drop, 'RFC 7868 5.2, 6.5']
     }.freeze
 
     # Where a rule leaves the receiver a choice, the stronger action
@@ -114,7 +117,7 @@ module EIGRP
 
     # The findings for a packet: a Packet, or the octets that came.
     def check(packet, as: nil, vrids: [0], k: nil, auth: nil, multicast: nil, source: nil,
-              last_sequence: nil, neighbor: nil)
+              last_sequence: nil, neighbor: nil, cr_mode: nil)
       octets = packet.is_a?(String) ? packet : packet.encode
       return [finding(:truncated, "#{octets.bytesize} octets, under the #{Packet::SIZE}-octet header")] if octets.bytesize < Packet::SIZE
 
@@ -137,6 +140,9 @@ module EIGRP
       if neighbor == :pending && pk.opcode == :update && !pk.init?
         add.(:update_from_pending, 'an UPDATE from a neighbor still pending')
       end
+      # 5.2: "Packets received by Router B with the CR-Flag MUST be
+      # discarded and not acknowledged" when it is not in CR-Mode.
+      add.(:not_in_cr_mode, 'the CR-Flag, and we are not in CR-Mode') if cr_mode == false && pk.cr?
       out
     end
 
@@ -145,7 +151,14 @@ module EIGRP
     def decide(packet, policy: :rfc, **context)
       raise ArgumentError, "unknown receive policy #{policy.inspect}, one of #{POLICIES.join(', ')}" unless POLICIES.include?(policy)
 
-      actions = check(packet, **context).map { |f| policy == :strict ? STRICT.fetch(f.name, f.action) : f.action }
+      verdict(check(packet, **context), policy)
+    end
+
+    # The verdict for findings already made, under a policy.
+    def verdict(findings, policy = :rfc)
+      raise ArgumentError, "unknown receive policy #{policy.inspect}, one of #{POLICIES.join(', ')}" unless POLICIES.include?(policy)
+
+      actions = findings.map { |f| policy == :strict ? STRICT.fetch(f.name, f.action) : f.action }
       PRECEDENCE.find { actions.include?(_1) } || :accept
     end
 

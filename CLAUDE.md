@@ -86,12 +86,19 @@ eigrp/tlv/route.rb  the route TLVs: classic (6.8), community, and
                     multiprotocol with the wide metric (6.9)
 eigrp/validation.rb EIGRP::Validation: the receive rules and the receive
                     policies
+eigrp/neighbor.rb   EIGRP::Neighbor: one neighbor's state, hold timer,
+                    retransmission queue, SRTT and RTO, CR-Mode (5.2, 5.3)
+eigrp/transport.rb  EIGRP::Transport: neighbor discovery, the INIT
+                    exchange and the reliable transport of 5.2 and 5.3
+eigrp/runtime/      clock.rb and scheduler.rb, copied from bfd4r (from
+                    isis): protocol time, real or manual
 test/unit/          the unit tier: one test file per source file
 test/unit/docs/     tests that hold docs/ to the code
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
-                    for tcpdump
+                    for tcpdump; wire.rb, routers on segments on one
+                    manual clock
 test/fixtures/      captures of FRR's eigrpd, below
-docs/               building-objects.md
+docs/               building-objects.md, transport.md
 ```
 
 ## Conventions
@@ -150,11 +157,12 @@ docs/               building-objects.md
 ## Time and execution
 
 As isis and bfd4r (routescope `docs/design/protocol-conventions.md`,
-part 8), from step 2 on: protocol code never reads the system clock and
-never sleeps. `Neighbor`, `Transport` and `Dual` are told the time with
-each call and answer with actions. Only a runtime clock may read the
-system clock, and a time guard test will scan `eigrp/` for `Time.now`,
-`Process.clock_gettime` and `sleep`.
+part 8): protocol code never reads the system clock and never sleeps.
+`Transport` puts every timer on the `Runtime::Scheduler` it is given and
+reads the time from it; tests run it on a `ManualClock`, so 80 s of
+retransmission take no real time. Only `eigrp/runtime/clock.rb` reads
+the system clock: `test/unit/runtime/time_guard_test.rb` scans `eigrp/`
+for `Time.now`, `Process.clock_gettime` and `sleep`.
 
 ## The fixtures
 
@@ -303,8 +311,8 @@ put RIP first.
 
 | Step | Status |
 | --- | --- |
-| 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | This pull request, into `develop-eigrp` |
-| 2. `Neighbor` and `Transport` on a manual clock | Not started |
+| 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | Built (#1) |
+| 2. `Neighbor` and `Transport` on a manual clock | This pull request, into `develop-eigrp`. The design's tests of routes in DUAL and the kernel are step 3's: here, the packet is delivered with its neighbor's state |
 | 3. `Dual` | Not started |
 | 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | Not started |
 | 5. `Fault`, `Behaviour`, the functional tier | Not started |
