@@ -174,6 +174,13 @@ module EIGRP
       seq
     end
 
+    # Takes +neighbor+ down and forgets it, as the hold time would: DUAL
+    # resets a neighbor stuck in Active (RFC 7868 4.4.1, option (b)). Its
+    # next HELLO finds it again.
+    def reset(neighbor, reason)
+      down(neighbor, reason)
+    end
+
     # A packet received on +interface+ from +source+; +multicast+ when it
     # came to 224.0.0.10 or FF02::A.
     def receive(octets, interface:, source:, multicast: false)

@@ -11,5 +11,12 @@ It is built to routescope's `docs/design/protocol-conventions.md`.
 
 The first version is developed on the `develop-eigrp` branch and merged
 into `master` when it is finished (`CLAUDE.md`, "Branches"). Built so
-far: the codec, every packet and TLV of RFC 7868 section 6, and the
-receive rules (`docs/building-objects.md`).
+far:
+
+- the codec, every packet and TLV of RFC 7868 section 6, and the
+  receive rules (`docs/building-objects.md`);
+- neighbors and the reliable transport of sections 5.2 and 5.3
+  (`docs/transport.md`), checked on the wire against FRR's `eigrpd`
+  (`docs/interop.md`);
+- DUAL, section 3: the topology table, the sixteen transitions, the
+  active time, and the classic metric (`docs/dual.md`).

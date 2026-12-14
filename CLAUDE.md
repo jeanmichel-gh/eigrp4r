@@ -99,6 +99,11 @@ eigrp/neighbor.rb   EIGRP::Neighbor: one neighbor's state, hold timer,
                     retransmission queue, SRTT and RTO, CR-Mode (5.2, 5.3)
 eigrp/transport.rb  EIGRP::Transport: neighbor discovery, the INIT
                     exchange and the reliable transport of 5.2 and 5.3
+eigrp/metric.rb     EIGRP::Metric: the classic metric of 5.6.1
+eigrp/dual.rb       EIGRP::Dual: the topology table, the FSM of 3.5 and
+                    the active time of 4.4.1
+eigrp/router.rb     EIGRP::Router: Transport and Dual wired together, and
+                    what would be in the kernel
 eigrp/runtime/      clock.rb and scheduler.rb, copied from bfd4r (from
                     isis): protocol time, real or manual
 test/unit/          the unit tier: one test file per source file
@@ -107,10 +112,10 @@ test/interop/       root, FRR natively in network namespaces: lab.rb,
                     speaker.rb (our Transport on a raw socket) and the
                     wire check, frr_test.rb
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
-                    for tcpdump; wire.rb, routers on segments on one
-                    manual clock
+                    for tcpdump; wire.rb, routers (Transport or Router)
+                    on segments on one manual clock
 test/fixtures/      captures of FRR's eigrpd, below
-docs/               building-objects.md, transport.md, interop.md
+docs/               building-objects.md, transport.md, dual.md, interop.md
 ```
 
 ## Conventions
@@ -186,9 +191,9 @@ docs/               building-objects.md, transport.md, interop.md
 
 As isis and bfd4r (routescope `docs/design/protocol-conventions.md`,
 part 8): protocol code never reads the system clock and never sleeps.
-`Transport` puts every timer on the `Runtime::Scheduler` it is given and
-reads the time from it; tests run it on a `ManualClock`, so 80 s of
-retransmission take no real time. Only `eigrp/runtime/clock.rb` reads
+`Transport` and `Dual` put every timer on the `Runtime::Scheduler` they
+are given and read the time from it; tests run them on a `ManualClock`,
+so 80 s of retransmission or 360 s of active time take no real time. Only `eigrp/runtime/clock.rb` reads
 the system clock: `test/unit/runtime/time_guard_test.rb` scans `eigrp/`
 for `Time.now`, `Process.clock_gettime` and `sleep`.
 
@@ -353,8 +358,8 @@ put RIP first.
 | Step | Status |
 | --- | --- |
 | 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | Built (#1) |
-| 2. `Neighbor` and `Transport` on a manual clock | This pull request, into `develop-eigrp`. The design's tests of routes in DUAL and the kernel are step 3's: here, the packet is delivered with its neighbor's state |
-| 3. `Dual` | Not started |
+| 2. `Neighbor` and `Transport` on a manual clock | Built (#2); the wire check against FRR's `eigrpd` with it (#3) |
+| 3. `Dual`, `Metric` and `Router` | This pull request, into `develop-eigrp` (`docs/dual.md`) |
 | 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | Not started. The wire check runs already, in `test/interop` with `Transport` on a raw socket; step 4 puts `eigrp4rd` in its place |
 | 5. `Fault`, `Behaviour`, the functional tier | Not started |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |

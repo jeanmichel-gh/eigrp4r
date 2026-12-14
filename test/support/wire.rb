@@ -27,7 +27,7 @@ require 'eigrp4r'
 # one scheduler. Every event a router emits is kept in #events.
 class Wire
   # One packet put on one receiver's way.
-  Hop = Struct.new(:from, :to, :packet, :multicast, :lost)
+  Hop = Struct.new(:from, :to, :packet, :multicast, :lost, :segment)
 
   attr_reader :scheduler, :hops
 
@@ -47,6 +47,21 @@ class Wire
     @routers[name] = EIGRP::Transport.new(scheduler: @scheduler, as: as,
                                           interfaces: ports.transform_values { |(_, address)| address },
                                           output: ->(event) { handle(name, event) }, **options)
+  end
+
+  # A router with DUAL: an EIGRP::Router with { interface => [segment,
+  # address, { bandwidth:, delay: }] }.
+  def eigrp(name, ports, as: 100, **options)
+    ports.each { |ifname, (segment, address, _)| @ports[[name, ifname]] = [segment, address] }
+    interfaces = ports.transform_values { |(_, address, cost)| { address: address, **(cost || {}) } }
+    @routers[name] = EIGRP::Router.new(scheduler: @scheduler, as: as, interfaces: interfaces,
+                                       output: ->(event) { handle(name, event) }, **options)
+  end
+
+  # Every packet on +segment+ lost from now on, as on a cut link whose
+  # carrier stays up.
+  def cut(segment)
+    lose(Float::INFINITY) { |hop| hop.segment == segment }
   end
 
   def [](name)
@@ -86,7 +101,7 @@ class Wire
       next if router == name || seg != segment
       next unless event.multicast? || event.to == address
 
-      hop = Hop.new(name, router, event.packet, event.multicast?, false)
+      hop = Hop.new(name, router, event.packet, event.multicast?, false, segment)
       @hops << hop
       next if (hop.lost = lost?(hop))
 
