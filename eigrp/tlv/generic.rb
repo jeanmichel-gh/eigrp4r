@@ -64,7 +64,7 @@ module EIGRP
         @hold_time = Codec.int('hold_time', fields.fetch(:hold_time, 15), 16)
       end
 
-      def read(value)
+      def parse(value)
         return :layout unless value.bytesize == 8
 
         *k, @hold_time = value.unpack('C6n')
@@ -136,7 +136,7 @@ module EIGRP
         @auth_length = nil if @auth_length == @digest.bytesize
       end
 
-      def read(value)
+      def parse(value)
         return :layout if value.bytesize < 20
 
         @auth_type, length, @key_id, @key_sequence = value.unpack('nnNN')
@@ -188,7 +188,7 @@ module EIGRP
         end.freeze
       end
 
-      def read(value)
+      def parse(value)
         out = []
         at = 0
         while at < value.bytesize
@@ -241,7 +241,7 @@ module EIGRP
         FIELDS.each { instance_variable_set(:"@#{_1}", Codec.int(_1.to_s, fields.fetch(_1, DEFAULTS[_1]), 8)) }
       end
 
-      def read(value)
+      def parse(value)
         return :layout unless value.bytesize == 4
 
         @vendor_major, @vendor_minor, @eigrp_major, @eigrp_minor = value.unpack('C4')
@@ -276,7 +276,7 @@ module EIGRP
         @sequence = Codec.int('sequence', fields.fetch(:sequence, 0), 32)
       end
 
-      def read(value)
+      def parse(value)
         return :layout unless value.bytesize == 4
 
         @sequence = value.unpack1('N')
@@ -327,7 +327,7 @@ module EIGRP
         @tid_length = nil if @tid_length == @tids.size * 2
       end
 
-      def read(value)
+      def parse(value)
         return :layout if value.bytesize < 4 || value.bytesize.odd?
 
         @flags, length, *tids = value.unpack('nnn*')

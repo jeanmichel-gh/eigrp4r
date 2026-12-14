@@ -46,6 +46,33 @@ class ToHashCatalog_Test < Test::Unit::TestCase
     end
   end
 
+  # routescope docs/design/protocol-conventions.md, part 1, as bgp4r and
+  # bfd4r: every codec class has encode, parse (from its octets), to_hash,
+  # to_s and to_shex, is built four ways, and has no to_json.
+  def test_every_codec_class_follows_the_conventions
+    ToHashCatalog::ENTRIES.map(&:first).uniq.each do |klass|
+      %i[encode to_hash to_s to_shex].each do |m|
+        assert klass.method_defined?(m) && klass.instance_method(m).owner.name.to_s.start_with?('EIGRP'),
+               "#{klass.name}##{m}"
+      end
+      # Unknown is what TLV.parse makes of octets no class can parse.
+      assert klass.private_method_defined?(:parse), "#{klass.name}#parse" unless klass == TLV::Unknown
+      assert_false klass.instance_method(:to_json).owner.name.to_s.start_with?('EIGRP'), "#{klass.name}#to_json" \
+        if klass.method_defined?(:to_json)
+    end
+  end
+
+  # The four ways in: field values, a hash, its wire bytes, another
+  # instance. All four give the same octets.
+  def test_every_entry_is_built_four_ways
+    ToHashCatalog::ENTRIES.each do |klass, hash|
+      fields = klass == TLV::Unknown ? hash : hash.reject { |k, _| k == :type }
+      from_hash = klass.new(hash)
+      ways = [klass.new(**fields), from_hash, klass.new(from_hash.encode), klass.new(from_hash)]
+      assert_equal [from_hash.encode] * 4, ways.map(&:encode), klass.name
+    end
+  end
+
   def test_every_codec_class_has_an_entry
     assert_equal 16, self.class.codec_classes.size, 'discovery found the sixteen classes'
     assert_equal self.class.codec_classes.map(&:name).sort, ToHashCatalog::ENTRIES.map { _1[0].name }.uniq.sort

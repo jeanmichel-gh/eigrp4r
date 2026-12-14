@@ -164,7 +164,7 @@ module EIGRP
         @prefixes = prefixes.map(&:dup).freeze
       end
 
-      def read(value)
+      def parse(value)
         at = 0
         spec.each do |name, size, _|
           got = Layout.unpack(value, at, size, family)
@@ -320,7 +320,7 @@ module EIGRP
         @community_length = nil if @community_length == @communities.size * 8
       end
 
-      def read(value)
+      def parse(value)
         n = family == 4 ? 4 : 16
         return :layout if value.bytesize < n + 4 || (value.bytesize - n - 4) % 8 != 0
 
@@ -434,7 +434,7 @@ module EIGRP
         super
       end
 
-      def read(value)
+      def parse(value)
         return :layout if value.bytesize < 8
 
         @afi = value.unpack1('n')

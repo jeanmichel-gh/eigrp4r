@@ -65,8 +65,8 @@ module EIGRP
     # A TLV from a hash, its wire bytes or another TLV.
     def new(arg)
       case arg
-      when String then read(arg)
-      when Base then read(arg.encode)
+      when String then parse(arg)
+      when Base then parse(arg.encode)
       when Hash
         type = Codec.number_of('TLV type', arg.fetch(:type) { raise ArgumentError, 'a TLV hash needs its type' }, TYPES, 16)
         return Unknown.new(arg) if arg.key?(:value) || !CLASSES.key?(type)
@@ -81,7 +81,7 @@ module EIGRP
       Codec.name_of(type, TYPES)
     end
 
-    def read(octets)
+    def parse(octets)
       raise ArgumentError, "a TLV is at least 4 octets, got #{octets.bytesize}" if octets.bytesize < 4
 
       type, length = octets.unpack('nn')
@@ -89,7 +89,7 @@ module EIGRP
       klass = CLASSES[type]
       if klass
         tlv = klass.allocate
-        reason = tlv.send(:read, value)
+        reason = tlv.send(:parse, value)
         if reason == true
           tlv.instance_variable_set(:@length, length == 4 + value.bytesize ? nil : length)
           return tlv
@@ -99,7 +99,7 @@ module EIGRP
     end
 
     # What every TLV class has. A subclass gives NAME, set (its fields
-    # from a hash), read (from its value's octets: true when it read them
+    # from a hash), parse (from its value's octets: true when it read them
     # whole, else a reason), value (its value's octets) and fields (its
     # fields for to_hash).
     class Base
@@ -108,7 +108,7 @@ module EIGRP
         when nil then build(fields)
         when Hash then build(arg)
         when String, Base
-          other = TLV.read(arg.is_a?(String) ? arg : arg.encode)
+          other = TLV.parse(arg.is_a?(String) ? arg : arg.encode)
           raise ArgumentError, "#{other.class} octets, not #{self.class}" unless other.instance_of?(self.class)
 
           other.instance_variables.each { instance_variable_set(_1, other.instance_variable_get(_1)) }

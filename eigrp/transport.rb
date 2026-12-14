@@ -179,8 +179,12 @@ module EIGRP
     def receive(octets, interface:, source:, multicast: false)
       octets = octets.encode if octets.is_a?(Packet)
       nb = @neighbors[[interface, source]]
+      # An INIT repeats only an INIT: one with the number of a plain
+      # UPDATE is a restart (5.3.3), as FRR's eigrpd sends them.
+      last = nb&.last_sequence
+      last = nil if nb && !nb.last_init && init?(octets)
       findings = Validation.check(octets, as: @as, vrids: [@vrid], k: @k, multicast: multicast, source: source,
-                                          last_sequence: nb&.last_sequence, neighbor: nb&.state,
+                                          last_sequence: last, neighbor: nb&.state,
                                           cr_mode: nb&.cr_mode)
       verdict = Validation.verdict(findings, @policy)
       pk = octets.bytesize >= Packet::SIZE ? Packet.new(octets) : octets
@@ -213,6 +217,11 @@ module EIGRP
 
     def emit(event)
       @output.call(event)
+    end
+
+    # Whether octets that may not be a whole packet carry the INIT-Flag.
+    def init?(octets)
+      octets.bytesize >= Packet::SIZE && octets.byteslice(4, 4).unpack1('N') & Packet::FLAGS[:init] != 0
     end
 
     def next_sequence
@@ -259,6 +268,7 @@ module EIGRP
       else
         if pk.sequence != 0
           nb.last_sequence = pk.sequence
+          nb.last_init = pk.init?
           nb.ack_owed = pk.sequence
           nb.leave_cr
         end

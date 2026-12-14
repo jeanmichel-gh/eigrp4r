@@ -240,6 +240,23 @@ class Transport_Test < Test::Unit::TestCase
     assert_equal :pending, h.neighbor.state
   end
 
+  # What FRR's eigrpd 10.5.1 did in test/interop: after an UPDATE with
+  # sequence 2 it restarted the adjacency with an INIT, also sequence 2.
+  # An INIT repeats only an INIT; this one is a restart, not a duplicate.
+  def test_an_init_with_the_number_of_a_plain_update_is_a_restart
+    h = Hand.new
+    h.hello
+    h.from(B, opcode: :update, flags: [:init], sequence: 1)
+    h.from(B, opcode: :update, sequence: 2)
+    h.clear
+    h.from(B, opcode: :update, flags: [:init], sequence: 2, ack: 1)
+    assert_empty h.events(Transport::Discard)
+    assert_equal [:peer_restart], h.events(Transport::NeighborDown).map(&:reason)
+    h.clear
+    h.from(B, opcode: :update, flags: [:init], sequence: 2)
+    assert_equal [:discard_and_ack], h.events(Transport::Discard).map(&:verdict), 'its repeat is a duplicate'
+  end
+
   # --- retransmission ----------------------------------------------------
 
   # Figure 9 (7): the packet comes again "5 seconds later", before any

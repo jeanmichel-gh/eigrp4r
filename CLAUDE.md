@@ -65,7 +65,8 @@ another repository's or another protocol's.
   `master` with a merge commit, by a pull request.
 - **Branch protection**, as routescope's `docs/design/develop-branch.md`
   rule 7 (set 2026-12-14): on both branches the four `ruby 3.2` to `ruby
-  4.0` checks are required, changes come by pull request with no review
+  4.0` checks and `interop (root, FRR)` are required, changes come by
+  pull request with no review
   required, and neither branch can be deleted. The repository merges
   with merge commits only. `master` refuses a force push, admins
   included. `develop-eigrp` allows one, for the rebase above and only
@@ -102,15 +103,34 @@ eigrp/runtime/      clock.rb and scheduler.rb, copied from bfd4r (from
                     isis): protocol time, real or manual
 test/unit/          the unit tier: one test file per source file
 test/unit/docs/     tests that hold docs/ to the code
+test/interop/       root, FRR natively in network namespaces: lab.rb,
+                    speaker.rb (our Transport on a raw socket) and the
+                    wire check, frr_test.rb
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
                     for tcpdump; wire.rb, routers on segments on one
                     manual clock
 test/fixtures/      captures of FRR's eigrpd, below
-docs/               building-objects.md, transport.md
+docs/               building-objects.md, transport.md, interop.md
 ```
 
 ## Conventions
 
+- **The codec follows bgp4r's and ospfv2's practices, in code and in
+  tests** (the owner, 2026-12-14: "all parsing encoding (aka codec)
+  needs to follow bgp4r ospf4r etc ... practices for code, tests ( unit,
+  fonctional, interop ... )"). That is routescope's
+  `docs/design/protocol-conventions.md`:
+  - every class is built four ways and has `encode`, `parse`, `to_hash`,
+    `to_s` and `to_shex`, and no `to_json`;
+  - `validation.rb` holds the receive rules and the receive policies;
+  - the tests come in the same tiers, named the same: `test/unit`,
+    `test/functional`, `test/interop` against FRR in network
+    namespaces, and `test/lab`;
+  - a wire check against FRR's `eigrpd` is in `test/interop` and
+    required in CI from the start, not only once the daemon is built.
+
+  `test/unit/to_hash_catalog_test.rb` holds every codec class to the
+  first point.
 - **Building and encoding are never validated, and that is a feature.**
   This library is for negative testing. It must put on the wire any
   version, opcode, flag, sequence, checksum, length or TLV, so a real
@@ -237,10 +257,23 @@ bundle exec ruby --enable-frozen-string-literal test/run_unit.rb
 tcpdump's reading of them to ours. It omits where tcpdump is not
 installed, unless `EIGRP4R_REQUIRE_TCPDUMP` is set; CI sets it.
 
-The functional, interop and lab tiers come with the steps that need
-them (routescope `docs/design/eigrp.md`, "Tests"). A tier that cannot
-run omits unless `EIGRP4R_REQUIRE_FRR` or `EIGRP4R_REQUIRE_DOCKER` is
-set; CI will set them.
+The interop tier needs root and FRR, natively:
+
+```sh
+sudo env "PATH=$PATH" bundle exec ruby test/interop/frr_test.rb
+```
+
+It is the wire check against FRR's `eigrpd` (`docs/interop.md`): two
+network namespaces, FRR in one and `test/interop/speaker.rb` (our
+`Transport` on a raw socket) in the other; each side takes the other's
+route. On Ubuntu 26.04 unload FRR's AppArmor profile for eigrpd first
+(`sudo apparmor_parser -R /etc/apparmor.d/eigrpd`); CI does. It omits
+when it cannot run, unless `EIGRP4R_REQUIRE_FRR` is set; CI's `interop`
+job sets it and is required.
+
+The functional and lab tiers come with the steps that need them
+(routescope `docs/design/eigrp.md`, "Tests"). A tier that cannot run
+omits unless `EIGRP4R_REQUIRE_DOCKER` or the like is set.
 
 ## Rules for agents
 
@@ -322,7 +355,7 @@ put RIP first.
 | 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | Built (#1) |
 | 2. `Neighbor` and `Transport` on a manual clock | This pull request, into `develop-eigrp`. The design's tests of routes in DUAL and the kernel are step 3's: here, the packet is delivered with its neighbor's state |
 | 3. `Dual` | Not started |
-| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | Not started |
+| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | Not started. The wire check runs already, in `test/interop` with `Transport` on a raw socket; step 4 puts `eigrp4rd` in its place |
 | 5. `Fault`, `Behaviour`, the functional tier | Not started |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |
 | 7. Authentication, confirmed on the wire against FRR | Not started |

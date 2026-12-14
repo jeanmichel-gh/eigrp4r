@@ -47,3 +47,36 @@ jobs:
       - name: tcpdump that ran
         if: always()
         run: tcpdump --version 2>&1 | head -1
+
+  # The interop tier: the wire check against FRR's eigrpd, natively, in
+  # network namespaces (routescope protocol-conventions.md, amendment 1,
+  # stage 1). Root. EIGRP4R_REQUIRE_FRR makes a run that cannot start
+  # FRR fail rather than omit.
+  interop:
+    name: interop (root, FRR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq frr iproute2
+      # Ubuntu 26.04 enforces an AppArmor profile for eigrpd that allows
+      # only FRR's default paths, so eigrpd cannot write its pid file under
+      # the lab's pathspace. The runner is thrown away after the job. As
+      # bfd4r's CI does for bfdd, ospfv2's for ospfd and isis's for isisd.
+      - name: Unload the eigrpd AppArmor profile
+        run: |
+          if [ -f /etc/apparmor.d/eigrpd ]; then
+            sudo apparmor_parser -R /etc/apparmor.d/eigrpd
+            echo "eigrpd profile unloaded"
+          fi
+          sudo grep '^eigrpd ' /sys/kernel/security/apparmor/profiles || echo "eigrpd not confined"
+      - name: The wire check against FRR, as root
+        run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby test/interop/frr_test.rb
+      # What FRR this job ran (amendment 1's rule 5).
+      - name: FRR that ran
+        if: always()
+        run: dpkg-query -W -f='native frr ${Version}\n' frr 2>/dev/null || echo "no native FRR"
