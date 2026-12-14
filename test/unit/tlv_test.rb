@@ -21,6 +21,7 @@
 #++
 
 require 'test/unit'
+require_relative 'to_hash_catalog'
 require 'eigrp/tlv'
 
 class TLV_Test < Test::Unit::TestCase
@@ -94,5 +95,40 @@ class TLV_Test < Test::Unit::TestCase
     assert_match(/Length would be 65536/, e.message)
     assert_equal 3, TLV.new(type: 0x0999, value: "\x00".b * 65_532, length: 3).encode.unpack1('@2n')
     assert_raise(ArgumentError) { TLV::Sequence.new(addresses: Array.new(13_107) { '10.0.0.1' }).encode }
+  end
+
+  # ldp4r's rule: a TLV read alone, or copied, keeps every octet it is
+  # given, past its own Length too, and writes them back; to_hash carries
+  # them as its trailer. Every TLV class of the catalog, by its own
+  # constructor and by TLV.new.
+  def test_read_alone_a_tlv_keeps_the_octets_past_its_length
+    ToHashCatalog::ENTRIES.each do |klass, input|
+      next unless klass < TLV::Base
+
+      wire = TLV.new(input).encode
+      # A Length that lies past the octets claims what follows as value.
+      next if TLV.new(input).length > wire.bytesize
+
+      ["\xab\xcd".b, "\x00\x00".b].each do |extra|
+        [klass, TLV].each do |maker|
+          given = wire + extra
+          t = maker.new(given)
+          name = "#{klass} +#{extra.unpack1('H*')} by #{maker}"
+          assert_instance_of klass, t, name
+          assert_equal TLV.new(input).trailer + extra, t.trailer, name
+          assert_equal given, t.encode, name
+          assert_equal given, maker.new(t).encode, "#{name}, copied"
+          assert_equal given, maker.new(t.to_hash).encode, "#{name}, from to_hash"
+          assert_equal TLV.new(input).to_hash.except(:trailer), t.to_hash.except(:trailer), name
+        end
+      end
+    end
+  end
+
+  # A packet hands each TLV only the octets its Length gives it, so a
+  # TLV in a packet has no trailer.
+  def test_in_a_packet_a_tlv_has_no_trailer
+    hello = Packet.new(opcode: :hello, as: 100, tlvs: [{ type: :parameter }, { type: :software_version }])
+    assert(Packet.new(hello.encode).tlvs.all? { _1.trailer.empty? })
   end
 end

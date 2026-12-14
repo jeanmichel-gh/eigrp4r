@@ -85,6 +85,14 @@ module EIGRP
       raise ArgumentError, "a TLV is at least 4 octets, got #{octets.bytesize}" if octets.bytesize < 4
 
       type, length = octets.unpack('nn')
+      # Read alone, a TLV is the octets its Length gives, and any after
+      # them are its trailer, written back (ldp4r's rule). A Length below
+      # 4 or past the octets lies, and is kept as it came.
+      trailer = ''.b
+      if length.between?(4, octets.bytesize - 1)
+        trailer = octets.byteslice(length..)
+        octets = octets.byteslice(0, length)
+      end
       value = octets.byteslice(4..)
       klass = CLASSES[type]
       if klass
@@ -92,10 +100,11 @@ module EIGRP
         reason = tlv.send(:parse, value)
         if reason == true
           tlv.instance_variable_set(:@length, length == 4 + value.bytesize ? nil : length)
+          tlv.instance_variable_set(:@trailer, trailer)
           return tlv
         end
       end
-      Unknown.new(type: type, value: value, length: length, reason: klass ? reason : nil)
+      Unknown.new(type: type, value: value, length: length, reason: klass ? reason : nil, trailer: trailer)
     end
 
     # What every TLV class has. A subclass gives NAME, set (its fields
@@ -127,7 +136,13 @@ module EIGRP
       end
 
       def encode
-        [type, length].pack('nn') + value
+        [type, length].pack('nn') + value + trailer
+      end
+
+      # The octets given past the TLV's Length when it was read alone, or
+      # given as trailer:, written back after it. Not counted in Length.
+      def trailer
+        @trailer || ''.b
       end
 
       def to_shex
@@ -137,6 +152,7 @@ module EIGRP
       def to_hash
         h = { type: self.class::NAME }.merge(fields)
         h[:length] = @length unless @length.nil?
+        h[:trailer] = trailer unless trailer.empty?
         h
       end
 
@@ -159,6 +175,7 @@ module EIGRP
         end
 
         @length = fields.key?(:length) ? Codec.int('length', fields.delete(:length), 16) : nil
+        @trailer = Codec.binary(fields.delete(:trailer) || '')
         unknown = fields.keys - self.class::KEYS
         raise ArgumentError, "unknown #{self.class::NAME} field #{unknown.join(', ')}" unless unknown.empty?
 
@@ -188,6 +205,7 @@ module EIGRP
       def to_hash
         h = { type: name, value: @value }
         h[:length] = @length unless @length.nil?
+        h[:trailer] = trailer unless trailer.empty?
         h
       end
 
@@ -201,6 +219,7 @@ module EIGRP
         fields = fields.dup
         @type = Codec.number_of('TLV type', fields.delete(:type), TYPES, 16)
         length = fields.delete(:length)
+        @trailer = Codec.binary(fields.delete(:trailer) || '')
         unknown = fields.keys - KEYS
         raise ArgumentError, "unknown TLV field #{unknown.join(', ')}" unless unknown.empty?
 
