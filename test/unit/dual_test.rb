@@ -311,6 +311,31 @@ class Dual_Test < Test::Unit::TestCase
     assert_equal cd(1000), d.fd
   end
 
+  # (4), and 3.3: the successor's own link grows, so its RD still meets
+  # the FC but Y, which does not, now gives the least cost. Passive needs
+  # the least-cost path to meet the FC (3.2), so the route goes Active.
+  def test_4_the_successors_link_grows_past_a_path_that_fails_the_fc
+    without_feasible_successor
+    assert_operator rd(1000), :<, d.fd, 'X still meets the FC'
+    events = watch { @dual.link('e0', Metric.link(delay: 1000)) }
+    assert_operator d.paths[Y].cd, :<, d.paths[X].cd, 'Y now gives the least cost'
+    assert_equal [4], transitions(events)
+    assert d.active?
+    assert_equal 1, d.oij
+    assert_equal %w[e0 e1 e2], sends(events, :query).map(&:to).sort
+    assert_equal [Dual::Install.new(N, [])], events.grep(Dual::Install)
+  end
+
+  # (2): the same growth, with a feasible successor at the least cost:
+  # Passive, and on it.
+  def test_2_the_successors_link_grows_and_a_feasible_successor_is_cheaper
+    with_feasible_successor
+    events = watch { @dual.link('e0', Metric.link(delay: 1000)) }
+    assert_equal [2], transitions(events)
+    assert_equal [Y], d.successors
+    assert_empty sends(events, :query)
+  end
+
   def test_5_query_from_the_successor_while_active
     go_active_ourselves
     events = watch { got(:query, X, route(7000)) }
@@ -325,6 +350,19 @@ class Dual_Test < Test::Unit::TestCase
     assert_equal [6], transitions(events)
     assert_equal [6000 + 2560], sent_to(events, :reply, Y).map { _1[:delay] }
     assert_equal rd(3000), d.paths[Y].rd, 'recorded'
+  end
+
+  # (6) after (5): X, the successor, has queried with the route
+  # unreachable, so the distance through it is infinite now. The REPLY to
+  # Y says so, not the distance the route went Active with.
+  def test_6_the_reply_carries_the_distance_through_the_successor_now
+    go_active_ourselves
+    got(:query, X, unreachable)
+    events = watch { got(:query, Y, route(3000)) }
+    assert_equal [6], transitions(events)
+    assert_equal [Metric::UNREACHABLE], sent_to(events, :reply, Y).map { _1[:delay] }
+    assert_equal [X], d.successors, 'the successor stays (3.2)'
+    assert_equal cd(1000), d.fd, 'and the FD'
   end
 
   def test_7_a_change_while_active
@@ -379,6 +417,8 @@ class Dual_Test < Test::Unit::TestCase
     assert_equal [8, 12], transitions(events)
     assert_equal 3, d.oij
     assert_equal %w[e1 e2], sends(events, :query).map(&:to).sort, 'still not to X'
+    assert_equal [6000 + (50 * 256)], sends(events, :query).flat_map(&:routes).map { _1[:delay] }.uniq,
+                 'the distance through X now, its link grown'
   end
 
   def test_13_all_replied_to_the_successors_query
