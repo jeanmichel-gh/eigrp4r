@@ -169,3 +169,35 @@ test. `test/unit/router_test.rb` runs 3.6's worked example, Figures 2 to
 4, on `test/support/wire.rb`, and a neighbor that never replies through
 to its reset. `test/unit/docs/dual_doc_test.rb` holds this document's
 tables to the code.
+
+`test/functional/property_test.rb` is the property test of routescope
+`docs/design/eigrp.md`, "Tests". It builds 300 random topologies of 3 to
+8 routers, each with a loopback network, links of random delay between
+them, and our `Router` on `test/support/wire.rb` and a manual clock. Once
+each has converged, it makes one random change: a link cut silently (the
+hold time finds it), a link cut with the carrier lost (both ends reset
+the neighbor at once), a link's delay changed, or a router's network
+withdrawn. It then holds, at every event until every destination is
+Passive again:
+
+- no loop in the next hops installed for any destination;
+- no next hop through a failed link once the router has lost the
+  neighbor on it.
+
+And once Passive, every router reaches each destination that is still
+reachable through shortest paths only, at most four, and has no route to
+the others. Not through every equal-cost path: one whose RD is not below
+the FD fails the FC, and the FD does not grow while Passive.
+
+Each topology has its own seed, `EIGRP4R_SEED` (1 by default) plus its
+number, and a failure names the seed, the links and the change, so it
+can be run again. `EIGRP4R_TOPOLOGIES` sets how many run. 300 take about
+12 s; seeds 1 to 1000 and 5001 to 6000 passed.
+
+It found the two departures this document's transitions section
+describes: the route left Passive on a feasible successor while a
+cheaper path failed the FC, and an Active route reported the distance it
+went Active with. It catches a FC of `<=` and a FC left out (loops, and
+routes that never go Passive) and a Passive state kept on any feasible
+successor. Split horizon it does not catch: the FC keeps the routes loop
+free without it, and `dual_test.rb` holds it.
