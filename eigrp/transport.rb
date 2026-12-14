@@ -201,7 +201,8 @@ module EIGRP
       last = nb&.last_sequence
       last = nil if nb && !nb.last_init && init?(octets)
       findings = Validation.check(octets, as: @as, vrids: [@vrid], k: @k, multicast: multicast, source: source,
-                                          last_sequence: last, neighbor: nb&.state,
+                                          last_sequence: last, last_packet: last && nb.last_packet,
+                                          neighbor: nb&.state,
                                           cr_mode: nb&.cr_mode)
       verdict = Validation.verdict(findings, @policy)
       pk = octets.bytesize >= Packet::SIZE ? Packet.new(octets) : octets
@@ -285,6 +286,7 @@ module EIGRP
       else
         if pk.sequence != 0
           nb.last_sequence = pk.sequence
+          nb.last_packet = pk
           nb.last_init = pk.init?
           nb.ack_owed = pk.sequence
           nb.leave_cr

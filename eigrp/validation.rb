@@ -46,6 +46,9 @@ module EIGRP
   #                  link-local
   #   last_sequence: the last sequence number taken from this neighbor;
   #                  for duplicate and out_of_order
+  #   last_packet:   the packet taken under it, a Packet; with it, a
+  #                  different packet under the same number is
+  #                  sequence_reused, not a duplicate
   #   neighbor:      :pending or :up, the sender's state; for
   #                  update_from_pending
   #   cr_mode:       true or false, whether we are in Conditionally
@@ -81,6 +84,7 @@ module EIGRP
       k_value_mismatch: [:no_adjacency, 'RFC 7868 5.3.2'],
       ack_on_multicast: [:record, 'RFC 7868 5.2'],
       duplicate: [:discard_and_ack, 'RFC 7868 5.2'],
+      sequence_reused: [:record, 'RFC 7868 5.2, 6.5'],
       out_of_order: [:drop, 'RFC 7868 5.2'],
       update_from_pending: [:record, 'RFC 7868 5.3.4, 5.3.5'],
       not_in_cr_mode: [:drop, 'RFC 7868 5.2, 6.5']
@@ -89,9 +93,11 @@ module EIGRP
     # Where a rule leaves the receiver a choice, the stronger action
     # :strict takes (amendment 2). 5.2 says multicast packets "must
     # contain acknowledgment number of 0" and fixes no receiver action;
-    # every other row's action is the RFC's, and :strict applies it as
-    # :rfc does.
-    STRICT = { ack_on_multicast: :discard }.freeze
+    # 6.5 makes a sequence number "unique with respect to a sending
+    # router" and fixes none for one used again, which :strict discards
+    # as it would a duplicate. Every other row's action is the RFC's, and
+    # :strict applies it as :rfc does.
+    STRICT = { ack_on_multicast: :discard, sequence_reused: :discard_and_ack }.freeze
 
     # The receive policies, amendment 2:
     #   :rfc      each finding's action
@@ -117,7 +123,7 @@ module EIGRP
 
     # The findings for a packet: a Packet, or the octets that came.
     def check(packet, as: nil, vrids: [0], k: nil, auth: nil, multicast: nil, source: nil,
-              last_sequence: nil, neighbor: nil, cr_mode: nil)
+              last_sequence: nil, last_packet: nil, neighbor: nil, cr_mode: nil)
       octets = packet.is_a?(String) ? packet : packet.encode
       return [finding(:truncated, "#{octets.bytesize} octets, under the #{Packet::SIZE}-octet header")] if octets.bytesize < Packet::SIZE
 
@@ -136,7 +142,7 @@ module EIGRP
       end
       check_k(pk, k, add) if k
       add.(:ack_on_multicast, "acknowledgment #{pk.ack} in a multicast packet") if multicast && pk.ack != 0
-      check_sequence(pk, last_sequence, add) if last_sequence && pk.sequence != 0
+      check_sequence(pk, last_sequence, last_packet, add) if last_sequence && pk.sequence != 0
       if neighbor == :pending && pk.opcode == :update && !pk.init?
         add.(:update_from_pending, 'an UPDATE from a neighbor still pending')
       end
@@ -213,16 +219,29 @@ module EIGRP
     # acknowledged. 6.5 makes the sequence number "unique with respect to
     # a sending router": one counter for all its neighbors, so a neighbor
     # sees gaps (FRR's do, test/fixtures/frr-plain.pcap). The one already
-    # taken is a duplicate; one older than it, in sequence space, is out
-    # of order; any newer one is in order. An UPDATE with the INIT-Flag
-    # starts the count again (5.3.3: the neighbor may have gone down and
-    # come back up), so it is only ever a duplicate.
-    def check_sequence(pk, last, add)
-      if pk.sequence == last
+    # taken is a duplicate when it is the same packet again, a
+    # retransmission; a different packet under it is a number used again,
+    # which FRR's eigrpd does (docs/interop.md), taken and recorded. One
+    # older than it, in sequence space, is out of order; any newer one is
+    # in order. An UPDATE with the INIT-Flag starts the count again
+    # (5.3.3: the neighbor may have gone down and come back up), so it is
+    # only ever a duplicate.
+    def check_sequence(pk, last, last_packet, add)
+      if pk.sequence == last && last_packet && !same_packet?(pk, last_packet)
+        add.(:sequence_reused, "sequence #{pk.sequence}, already taken for another #{last_packet.opcode} packet")
+      elsif pk.sequence == last
         add.(:duplicate, "sequence #{pk.sequence}, already taken")
       elsif !newer?(pk.sequence, last) && !pk.init?
         add.(:out_of_order, "sequence #{pk.sequence}, older than the last taken, #{last}")
       end
+    end
+
+    # A retransmission is the same packet: its opcode, its flags but the
+    # CR-Flag (a multicast packet comes again by unicast, Figure 8), and
+    # its TLVs. The acknowledgment and the checksum may differ.
+    def same_packet?(a, b)
+      a.opcode == b.opcode && (a.flags - [:cr]) == (b.flags - [:cr]) &&
+        a.tlvs.map(&:encode) == b.tlvs.map(&:encode) && a.trailer == b.trailer
     end
 
     # Whether sequence +a+ comes after +b+: less than half the 32-bit space

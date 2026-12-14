@@ -47,25 +47,32 @@ class Validation_Test < Test::Unit::TestCase
 
   # 6.5: one counter per sender, for all its neighbors, so a neighbor sees
   # gaps: in this capture 10.88.0.13 sends 10.88.0.12 sequence 1, then 3,
-  # and FRR takes 3 and acknowledges it. Each receiver's last sequence is
-  # kept here as a receiver keeps it; none of FRR's packets is out of
-  # order.
+  # and FRR takes 3 and acknowledges it. Each receiver's last sequence and
+  # packet are kept here as a receiver keeps them; none of FRR's packets
+  # is out of order. Some numbers come twice: the same UPDATE again, a
+  # duplicate, or another packet, a number used again; 10.88.0.12 sends
+  # 10.88.0.11 its End-of-Table and then a multicast UPDATE, both as 2.
   def test_frrs_sequence_numbers_have_gaps_and_are_in_order
     routers = %w[10.88.0.11 10.88.0.12 10.88.0.13]
     last = {}
     found = []
+    reused = []
     Pcap.eigrp('test/fixtures/frr-plain.pcap').each do |x|
       pk = Packet.new(x.payload)
       next if pk.sequence.zero?
 
       receivers = x.destination == '224.0.0.10' ? routers - [x.source] : [x.destination]
       receivers.each do |r|
-        found.concat(names(pk, last_sequence: last[[x.source, r]]))
-        last[[x.source, r]] = pk.sequence
+        l = last[[x.source, r]]
+        n = names(pk, last_sequence: l&.sequence, last_packet: l)
+        found.concat(n)
+        reused << [x.source, r, pk.sequence, l.flags, x.destination] if n.include?(:sequence_reused) && !pk.init?
+        last[[x.source, r]] = pk
       end
     end
     assert_not_include found, :out_of_order
     assert_include found, :duplicate, 'FRR multicasts again an UPDATE it had sent by unicast'
+    assert_equal [['10.88.0.12', '10.88.0.11', 2, [:eot], '224.0.0.10']], reused
   end
 
   # FRR's eigrpd 10.7.1 signs its HELLOs. With HMAC-SHA-256 it sends its
@@ -172,6 +179,27 @@ class Validation_Test < Test::Unit::TestCase
   def test_duplicate
     assert_equal [:duplicate], names(update(sequence: 5), last_sequence: 5)
     assert_equal :discard_and_ack, Validation.decide(update(sequence: 5), last_sequence: 5)
+    # The same packet again, by unicast without the CR-Flag and with an
+    # acknowledgment: still a retransmission (Figure 8).
+    again = Packet.new(update(sequence: 5, flags: [:cr]))
+    assert_equal [:duplicate], names(update(sequence: 5, ack: 3), last_sequence: 5, last_packet: again)
+  end
+
+  # 6.5: one number, one packet. FRR's eigrpd sends a different packet
+  # under a number it used before (docs/interop.md): taken, and
+  # recorded; :strict discards it as a duplicate.
+  def test_sequence_reused
+    route = { type: :ipv4_internal, next_hop: '0.0.0.0', delay: 2560, bandwidth: 2560, mtu: 1500, prefix: '10.9.0.0/16' }
+    last = Packet.new(update(sequence: 5))
+    reply = update(opcode: :reply, sequence: 5, tlvs: [route])
+    assert_equal [:sequence_reused], names(reply, last_sequence: 5, last_packet: last)
+    assert_equal [:sequence_reused], names(update(sequence: 5, tlvs: [route]), last_sequence: 5, last_packet: last),
+                 'another UPDATE'
+    assert_equal [:sequence_reused], names(update(sequence: 5, flags: [:eot]), last_sequence: 5, last_packet: last),
+                 'other flags'
+    assert_equal :accept, Validation.decide(reply, last_sequence: 5, last_packet: last)
+    assert_equal :accept, Validation.decide(reply, policy: :lenient, last_sequence: 5, last_packet: last)
+    assert_equal :discard_and_ack, Validation.decide(reply, policy: :strict, last_sequence: 5, last_packet: last)
   end
 
   def test_out_of_order
@@ -237,11 +265,11 @@ class Validation_Test < Test::Unit::TestCase
   end
 
   # Amendment 2: :strict escalates only where the rule leaves a choice.
-  def test_strict_policy_escalates_only_ack_on_multicast
+  def test_strict_policy_escalates_only_where_the_rfc_gives_no_action
     assert_equal :discard, Validation.decide(update(ack: 2), policy: :strict, multicast: true)
     assert_equal :accept, Validation.decide(update, policy: :strict, neighbor: :pending), 'the RFC gives the action'
     assert_equal :drop, Validation.decide(update(sequence: 4), policy: :strict, last_sequence: 5)
-    assert_equal [:ack_on_multicast], Validation::STRICT.keys
+    assert_equal %i[ack_on_multicast sequence_reused], Validation::STRICT.keys
   end
 
   def test_an_unknown_policy_is_refused
