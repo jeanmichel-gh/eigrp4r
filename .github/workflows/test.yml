@@ -88,6 +88,10 @@ jobs:
         run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/capture_test.rb
       - name: eigrp4r-sim against eigrp4rd, as root
         run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/sim_test.rb
+      # Step 6b's gate: every fault and behaviour against eigrp4rd held to
+      # RFC 7868 (docs/fault-matrix.md, which a unit test holds).
+      - name: the fault matrix against eigrp4rd, as root
+        run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/fault_matrix_test.rb
       # Step 4's gates with eigrp4rd: Ubuntu's FRR natively, then FRR
       # 10.7.1, the newest release, in its image (docs/interop.md).
       - name: eigrp4rd against FRR natively, as root

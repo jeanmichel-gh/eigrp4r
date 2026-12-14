@@ -38,4 +38,7 @@ far:
   (`docs/faults.md`);
 - `eigrp4r-sim`: an EIGRP neighbor driven over HTTP, which advertises
   routes with any vector, sends any packet or fault, and runs a
-  behaviour (`docs/sim.md`).
+  behaviour (`docs/sim.md`);
+- the fault matrix: what `eigrp4rd` does with every fault and behaviour
+  from `eigrp4r-sim`, against what RFC 7868 expects
+  (`docs/fault-matrix.md`).
