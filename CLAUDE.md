@@ -34,6 +34,14 @@ on `master`: the owner's decision, 2026-12-14, an experiment begun with
 rip4r. The branch has its protocol's name so it cannot be taken for
 another repository's or another protocol's.
 
+- **The same rules as every protocol repository; only the merge target
+  differs** (the owner, 2026-12-14: "same testing and commit
+  requirements as all the other protocols, the only difference is that
+  we commit / merge into a development branch"). Each topic is a
+  `claude/<short-topic>` branch and a pull request, one commit per
+  topic with its tests and documents, the full suite and CI green
+  before it is merged, a fix with a test that failed before it,
+  `protocol-conventions.md` and the interop stages below.
 - **Topic work** is on `claude/<short-topic>`, cut from `develop-eigrp`,
   with a pull request into `develop-eigrp`. Merge it with a merge
   commit, never squash, so each topic's commits stay.
