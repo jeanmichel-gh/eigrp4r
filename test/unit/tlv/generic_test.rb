@@ -99,4 +99,17 @@ class Generic_Test < Test::Unit::TestCase
     assert_equal lie.to_hash, TLV.new(lie.encode).to_hash
     assert_equal :layout, TLV.new(hex('0008 0007 000000')).reason
   end
+
+  # The lengths inside a TLV, worked out, must fit their fields, or
+  # encode raises; given, they are sent as given.
+  def test_inner_lengths_worked_out_must_fit
+    {
+      'Auth Length' => -> { TLV::Authentication.new(auth_type: 2, digest: "\x00".b * 65_536).encode },
+      'TID Length' => -> { TLV::TidList.new(tids: Array.new(32_768, 1)).encode },
+      'Address Length' => -> { TLV::Sequence.new(addresses: [{ octets: "\x01".b * 256 }]).encode }
+    }.each { |name, call| assert_raise_message(/#{name} would be/) { call.() } }
+    assert_equal 255, TLV::Sequence.new(addresses: [{ octets: "\x01".b * 255 }]).encode.getbyte(4)
+    assert_equal 99, TLV::Authentication.new(auth_type: 2, auth_length: 99, digest: "\x00".b * 65_536).to_hash[:auth_length]
+    assert_equal 3, TLV::TidList.new(tid_length: 3, tids: [1, 2, 3, 4]).encode.unpack1('@6n')
+  end
 end

@@ -38,6 +38,16 @@ module EIGRP
       value
     end
 
+    # A length or count the codec works out, when it fits its field. One
+    # that does not would wrap on the wire, so it raises; an explicit
+    # value is sent as given, and is how to send a length that lies.
+    def computed(name, value, bits)
+      max = (1 << bits) - 1
+      return value if value <= max
+
+      raise ArgumentError, "#{name} would be #{value}, past its field's #{max}; give it explicitly to send another"
+    end
+
     def binary(value)
       String.new(value, encoding: Encoding::BINARY)
     end

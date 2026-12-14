@@ -102,7 +102,7 @@ module EIGRP
       end
 
       def auth_length
-        @auth_length || @digest.bytesize
+        @auth_length || Codec.computed('Auth Length', @digest.bytesize, 16)
       end
 
       def value
@@ -164,7 +164,7 @@ module EIGRP
       def value
         @addresses.map do |a|
           octets = a.is_a?(Hash) ? a[:octets] : Codec.address_octets('address', a, a.include?(':') ? 6 : 4)
-          [octets.bytesize].pack('C') + octets
+          [Codec.computed('Address Length', octets.bytesize, 8)].pack('C') + octets
         end.join.b
       end
 
@@ -300,7 +300,7 @@ module EIGRP
       attr_reader :flags, :tids
 
       def tid_length
-        @tid_length || @tids.size * 2
+        @tid_length || Codec.computed('TID Length', @tids.size * 2, 16)
       end
 
       def value

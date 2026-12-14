@@ -285,7 +285,7 @@ module EIGRP
       end
 
       def community_length
-        @community_length || @communities.size * 8
+        @community_length || Codec.computed('Community Length', @communities.size * 8, 16)
       end
 
       def value
@@ -391,7 +391,10 @@ module EIGRP
       end
 
       def offset
-        @offset || @extended.bytesize / 2
+        return @offset if @offset
+        raise ArgumentError, "extended is #{@extended.bytesize} octets, odd; Offset counts 16-bit words, give offset:" if @extended.bytesize.odd?
+
+        Codec.computed('Offset', @extended.bytesize / 2, 8)
       end
 
       def value
