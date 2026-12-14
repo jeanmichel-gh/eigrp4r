@@ -1,0 +1,212 @@
+#--
+# Copyright 2026 Jean-Michel Esnault.
+# All rights reserved.
+# See LICENSE.txt for permissions.
+#
+#
+# This file is part of EIGRP4R.
+#
+# EIGRP4R is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# EIGRP4R is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with EIGRP4R.  If not, see <http://www.gnu.org/licenses/>.
+#++
+
+require 'ipaddr'
+require 'eigrp/packet'
+
+module EIGRP
+  # Every receive rule, in one place (routescope
+  # docs/design/protocol-conventions.md, part 2, and docs/design/eigrp.md,
+  # "EIGRP::Validation").
+  #
+  # It runs only on what was received. Building and encoding are never
+  # checked. A finding says what the sender got wrong, the RFC 7868
+  # section, and what the RFC has the receiver do.
+  #
+  # Some rules need what only the receiver knows. Each is checked only
+  # when the caller gives it:
+  #
+  #   as:            our autonomous system number; for as_mismatch
+  #   vrids:         the virtual router IDs we serve; [0] when not given
+  #   k:             our six K-values; for k_value_mismatch, on a HELLO
+  #   auth:          false when no authentication is in use, or
+  #                  { type: :md5 } or { type: :hmac_sha_256 }; the digest
+  #                  itself is checked in step 7, with the keys
+  #   multicast:     true when the packet came to 224.0.0.10 or FF02::A
+  #   source:        the IP source address; an IPv6 HELLO's must be
+  #                  link-local
+  #   last_sequence: the last sequence number taken from this neighbor;
+  #                  for duplicate and out_of_order
+  #   neighbor:      :pending or :up, the sender's state; for
+  #                  update_from_pending
+  module Validation
+    # name     a Symbol, below
+    # action   what RFC 7868 has the receiver do, RULES' second column
+    # reason   plain words, with the section
+    Finding = Struct.new(:name, :action, :reason) do
+      def to_s
+        "#{name}: #{reason} (#{action})"
+      end
+    end
+
+    # Every finding, its action under :rfc and :lenient, and its section.
+    # The actions:
+    #   :discard          the packet is dropped, nothing in it is used
+    #   :ignore           the same, for a packet of another AS (6.5:
+    #                     "the packet is ignored")
+    #   :drop             the same, and the sender sends it again (5.2)
+    #   :discard_and_ack  dropped, and acknowledged again (5.2)
+    #   :no_adjacency     the HELLO forms no neighbor (5.3.2)
+    #   :record           taken, and the finding logged and counted
+    RULES = {
+      truncated: [:discard, 'RFC 7868 6.5'],
+      bad_checksum: [:discard, 'RFC 7868 6.5'],
+      bad_version: [:discard, 'RFC 7868 6.5'],
+      unknown_vrid: [:discard, 'RFC 7868 6.5'],
+      as_mismatch: [:ignore, 'RFC 7868 6.5'],
+      bad_tlv_length: [:discard, 'RFC 7868 6.6'],
+      auth_mismatch: [:discard, 'RFC 7868 6.7.2'],
+      source_not_link_local: [:discard, 'RFC 7868 6.1'],
+      k_value_mismatch: [:no_adjacency, 'RFC 7868 5.3.2'],
+      ack_on_multicast: [:record, 'RFC 7868 5.2'],
+      duplicate: [:discard_and_ack, 'RFC 7868 5.2'],
+      out_of_order: [:drop, 'RFC 7868 5.2'],
+      update_from_pending: [:record, 'RFC 7868 5.3.4, 5.3.5']
+    }.freeze
+
+    # Where a rule leaves the receiver a choice, the stronger action
+    # :strict takes (amendment 2). 5.2 says multicast packets "must
+    # contain acknowledgment number of 0" and fixes no receiver action;
+    # every other row's action is the RFC's, and :strict applies it as
+    # :rfc does.
+    STRICT = { ack_on_multicast: :discard }.freeze
+
+    # The receive policies, amendment 2:
+    #   :rfc      each finding's action
+    #   :lenient  the same effect on state as :rfc; the daemon logs and
+    #             captures every finding
+    #   :strict   escalates only the findings in STRICT
+    POLICIES = %i[rfc lenient strict].freeze
+
+    # The verdict for a set of findings: the first of these any finding
+    # asks for, else :accept.
+    PRECEDENCE = %i[discard ignore drop discard_and_ack no_adjacency].freeze
+
+    # The TLVs whose layout RFC 7868 gives (6.7.1, 6.7.3 to 6.7.5, 6.8):
+    # one whose Length does not fit it is malformed (6.6). The layouts of
+    # the authentication TLV, the TID list and the multiprotocol TLVs are
+    # the ones peers and Wireshark use, not the RFC's figures, so a
+    # misfit there is not called malformed by the RFC.
+    RFC_LAYOUTS = %i[parameter sequence software_version multicast_sequence
+                     ipv4_internal ipv4_external ipv4_community
+                     ipv6_internal ipv6_external ipv6_community].freeze
+
+    module_function
+
+    # The findings for a packet: a Packet, or the octets that came.
+    def check(packet, as: nil, vrids: [0], k: nil, auth: nil, multicast: nil, source: nil,
+              last_sequence: nil, neighbor: nil)
+      octets = packet.is_a?(String) ? packet : packet.encode
+      return [finding(:truncated, "#{octets.bytesize} octets, under the #{Packet::SIZE}-octet header")] if octets.bytesize < Packet::SIZE
+
+      pk = Packet.new(octets)
+      out = []
+      add = ->(name, why) { out << finding(name, why) }
+
+      add.(:bad_checksum, format('checksum 0x%04x, not 0x%04x', pk.checksum, pk.computed_checksum)) unless pk.checksum_ok?
+      add.(:bad_version, "version #{pk.version}, not #{Packet::VERSION}") if pk.version != Packet::VERSION
+      add.(:unknown_vrid, format('virtual router ID 0x%04x, not one we serve', pk.vrid)) unless vrids.include?(pk.vrid)
+      add.(:as_mismatch, "AS #{pk.as}, not #{as}") if as && pk.as != as
+      check_tlvs(pk, add)
+      check_auth(pk, auth, add) unless auth.nil?
+      if source && pk.opcode == :hello && IPAddr.new(source).ipv6? && !IPAddr.new('fe80::/10').include?(source)
+        add.(:source_not_link_local, "an IPv6 HELLO from #{source}, not a link-local address")
+      end
+      check_k(pk, k, add) if k
+      add.(:ack_on_multicast, "acknowledgment #{pk.ack} in a multicast packet") if multicast && pk.ack != 0
+      check_sequence(pk, last_sequence, add) if last_sequence && pk.sequence != 0
+      if neighbor == :pending && pk.opcode == :update && !pk.init?
+        add.(:update_from_pending, 'an UPDATE from a neighbor still pending')
+      end
+      out
+    end
+
+    # The verdict for a received packet under a policy: one of
+    # PRECEDENCE's actions, or :accept. The keywords are check's.
+    def decide(packet, policy: :rfc, **context)
+      raise ArgumentError, "unknown receive policy #{policy.inspect}, one of #{POLICIES.join(', ')}" unless POLICIES.include?(policy)
+
+      actions = check(packet, **context).map { |f| policy == :strict ? STRICT.fetch(f.name, f.action) : f.action }
+      PRECEDENCE.find { actions.include?(_1) } || :accept
+    end
+
+    def finding(name, why)
+      action, section = RULES.fetch(name)
+      Finding.new(name, action, "#{why} (#{section})")
+    end
+
+    # 6.6: "A TLV is malformed if the TLV Length is invalid or if the TLV
+    # extends beyond the end of the containing message." The packet keeps
+    # such octets as its trailer; a TLV whose Length does not fit its
+    # type's layout is kept as TLV::Unknown, reason :layout.
+    def check_tlvs(pk, add)
+      unless pk.trailer.empty?
+        add.(:bad_tlv_length, "#{pk.trailer.bytesize} octets after the last whole TLV")
+      end
+      pk.tlvs.each do |t|
+        next unless t.is_a?(TLV::Unknown) && t.reason == :layout && RFC_LAYOUTS.include?(t.name)
+
+        add.(:bad_tlv_length, "#{t.name} with Length #{t.length}, which its layout does not fit")
+      end
+    end
+
+    # 6.7.2: "Routers receiving a mismatch in authentication shall
+    # discard the packet." The type here; the digest with the keys, in
+    # step 7.
+    def check_auth(pk, auth, add)
+      tlv = pk.tlv(:authentication)
+      if auth == false
+        add.(:auth_mismatch, 'an authentication TLV, and none is in use') if tlv
+      elsif tlv.nil?
+        add.(:auth_mismatch, "no authentication TLV, and #{auth[:type]} is in use")
+      elsif tlv.auth_type != auth[:type]
+        add.(:auth_mismatch, "authentication type #{tlv.auth_type}, not #{auth[:type]}")
+      end
+    end
+
+    # 5.3.2: "Two routers become neighbors only if their K-values are the
+    # same." A HELLO with K1 to K5 at 255 is a goodbye (6.7.7), not a
+    # mismatch.
+    def check_k(pk, k, add)
+      return unless pk.opcode == :hello
+
+      p = pk.tlv(:parameter)
+      return unless p.is_a?(TLV::Parameter) && !p.goodbye? && p.k != k
+
+      add.(:k_value_mismatch, "K-values #{p.k.join(' ')}, not #{k.join(' ')}")
+    end
+
+    # 5.2: a receiver "will drop packets that are received out of order",
+    # and "Duplicate packets are also discarded upon receipt", and
+    # acknowledged. The next sequence after the last wraps to one, never
+    # zero. The one already taken is a duplicate; any other but the next
+    # is out of order.
+    def check_sequence(pk, last, add)
+      expected = last == 0xffff_ffff ? 1 : last + 1
+      if pk.sequence == last
+        add.(:duplicate, "sequence #{pk.sequence}, already taken")
+      elsif pk.sequence != expected
+        add.(:out_of_order, "sequence #{pk.sequence}, not the next, #{expected}")
+      end
+    end
+  end
+end
