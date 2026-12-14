@@ -111,6 +111,22 @@ docs/               building-objects.md, transport.md
 
 ## Conventions
 
+- **The codec follows bgp4r's and ospfv2's practices, in code and in
+  tests** (the owner, 2026-12-14: "all parsing encoding (aka codec)
+  needs to follow bgp4r ospf4r etc ... practices for code, tests ( unit,
+  fonctional, interop ... )"). That is routescope's
+  `docs/design/protocol-conventions.md`:
+  - every class is built four ways and has `encode`, `parse`, `to_hash`,
+    `to_s` and `to_shex`, and no `to_json`;
+  - `validation.rb` holds the receive rules and the receive policies;
+  - the tests come in the same tiers, named the same: `test/unit`,
+    `test/functional`, `test/interop` against FRR in network
+    namespaces, and `test/lab`;
+  - a wire check against FRR's `eigrpd` is in `test/interop` and
+    required in CI from the start, not only once the daemon is built.
+
+  `test/unit/to_hash_catalog_test.rb` holds every codec class to the
+  first point.
 - **Building and encoding are never validated, and that is a feature.**
   This library is for negative testing. It must put on the wire any
   version, opcode, flag, sequence, checksum, length or TLV, so a real
