@@ -34,19 +34,22 @@ module EIGRP
   #
   # interfaces  { name => { address:, bandwidth: kbps, delay: tens of us } };
   #             100 Mbps and 10 by default, as FRR and 5.6.1.2's FastEthernet
+  # passive     names of interfaces that form no neighbors: Transport sends
+  #             and hears nothing there, and Dual still has their link
   # output      called with every event of both, Send included
   class Router
     attr_reader :transport, :dual, :kernel
 
     def initialize(scheduler:, as:, interfaces:, output:, k: TLV::Parameter::DEFAULT_K, sia_time: 180,
-                   max_paths: 4, **transport_settings)
+                   max_paths: 4, passive: [], **transport_settings)
       @output = output
       @kernel = {}
       links = interfaces.transform_values do |i|
         Metric.link(**i.slice(:bandwidth, :delay, :mtu))
       end
       @transport = Transport.new(scheduler: scheduler, as: as, k: k, output: method(:from_transport),
-                                 interfaces: interfaces.transform_values { _1.fetch(:address) }, **transport_settings)
+                                 interfaces: interfaces.except(*passive).transform_values { _1.fetch(:address) },
+                                 **transport_settings)
       @dual = Dual.new(scheduler: scheduler, k: k, links: links, sia_time: sia_time, max_paths: max_paths,
                        output: method(:from_dual))
     end
@@ -66,14 +69,16 @@ module EIGRP
 
     private
 
+    # The event goes out before what DUAL makes of it, so a reader sees
+    # the neighbor go down, then its routes move.
     def from_transport(event)
+      @output.call(event)
       case event
       when Transport::NeighborNew then @dual.neighbor_new(event.neighbor)
       when Transport::NeighborUp then @dual.neighbor_up(event.neighbor)
       when Transport::NeighborDown then @dual.neighbor_down(event.neighbor)
       when Transport::Deliver then @dual.receive(event.packet.opcode, event.neighbor, event.packet.tlvs)
       end
-      @output.call(event)
     end
 
     def from_dual(event)

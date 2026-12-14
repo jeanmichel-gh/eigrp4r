@@ -104,18 +104,27 @@ eigrp/dual.rb       EIGRP::Dual: the topology table, the FSM of 3.5 and
                     the active time of 4.4.1
 eigrp/router.rb     EIGRP::Router: Transport and Dual wired together, and
                     what would be in the kernel
+eigrp/daemon/       eigrp4rd: config.rb (its file), core.rb (the daemon on
+                    a clock, without sockets), io.rb (a raw socket per
+                    interface), runner.rb (the loop), api.rb, events.rb,
+                    server.rb (the program), client.rb and cli.rb
+                    (eigrp4r-cli); as ldp4r's ldp/daemon/
+eigrp/logging.rb    the daemon's log lines, from ldp4r
+exe/                eigrp4rd and eigrp4r-cli
 eigrp/runtime/      clock.rb and scheduler.rb, copied from bfd4r (from
                     isis): protocol time, real or manual
 test/unit/          the unit tier: one test file per source file
 test/unit/docs/     tests that hold docs/ to the code
 test/interop/       root, FRR natively in network namespaces: lab.rb,
                     speaker.rb (our Transport on a raw socket) and the
-                    wire check, frr_test.rb
+                    wire check, frr_test.rb; daemon_test.rb, two eigrp4rd
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
                     for tcpdump; wire.rb, routers (Transport or Router)
-                    on segments on one manual clock
+                    on segments on one manual clock; core_pair.rb, two
+                    eigrp4rd Cores on one link
 test/fixtures/      captures of FRR's eigrpd, below
-docs/               building-objects.md, transport.md, dual.md, interop.md
+docs/               building-objects.md, transport.md, dual.md, interop.md,
+                    eigrp4rd.md
 ```
 
 ## Conventions
@@ -202,8 +211,10 @@ As isis and bfd4r (routescope `docs/design/protocol-conventions.md`,
 part 8): protocol code never reads the system clock and never sleeps.
 `Transport` and `Dual` put every timer on the `Runtime::Scheduler` they
 are given and read the time from it; tests run them on a `ManualClock`,
-so 80 s of retransmission or 360 s of active time take no real time. Only `eigrp/runtime/clock.rb` reads
-the system clock: `test/unit/runtime/time_guard_test.rb` scans `eigrp/`
+so 80 s of retransmission or 360 s of active time take no real time.
+`eigrp4rd`'s `Core` holds that scheduler, and its one loop thread runs
+what is due; the sockets' threads and the API only push work to it.
+Only `eigrp/runtime/clock.rb` reads the system clock: `test/unit/runtime/time_guard_test.rb` scans `eigrp/`
 for `Time.now`, `Process.clock_gettime` and `sleep`.
 
 ## The fixtures
@@ -283,9 +294,13 @@ The interop tier needs root and FRR, natively:
 
 ```sh
 sudo env "PATH=$PATH" bundle exec ruby test/interop/frr_test.rb
+sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/daemon_test.rb
 ```
 
-It is the wire check against FRR's `eigrpd` (`docs/interop.md`): two
+`test/interop/daemon_test.rb` runs two `eigrp4rd` in network
+namespaces; it needs root only.
+
+`frr_test.rb` is the wire check against FRR's `eigrpd` (`docs/interop.md`): two
 network namespaces, FRR in one and `test/interop/speaker.rb` (our
 `Transport` on a raw socket) in the other; each side takes the other's
 route. On Ubuntu 26.04 unload FRR's AppArmor profile for eigrpd first
@@ -380,8 +395,8 @@ put RIP first.
 | --- | --- |
 | 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | Built (#1) |
 | 2. `Neighbor` and `Transport` on a manual clock | Built (#2); the wire check against FRR's `eigrpd` with it (#3) |
-| 3. `Dual`, `Metric` and `Router` | This pull request, into `develop-eigrp` (`docs/dual.md`) |
-| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | Not started. The wire check runs already, in `test/interop` with `Transport` on a raw socket; step 4 puts `eigrp4rd` in its place |
+| 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
+| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): this pull request. Then 4b the kernel, 4c `config.*`, 4d `eigrp4r capture`, and 4e the wire and mixed-vendor gates with `eigrp4rd` in the place of `test/interop/speaker.rb` |
 | 5. `Fault`, `Behaviour`, the functional tier | Not started |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |
 | 7. Authentication, confirmed on the wire against FRR | Not started |

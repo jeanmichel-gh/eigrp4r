@@ -10,6 +10,8 @@ Gem::Specification.new do |s|
   s.homepage = 'https://github.com/jeanmichel-gh/eigrp4r'
   s.license = 'GPL-3.0-or-later'
   s.require_paths = ['.']
+  s.bindir = 'exe'
+  s.executables = %w[eigrp4rd eigrp4r-cli]
   # 3.2, as bfd4r, isis, ospfv2 and bgp4r (routescope docs/design/eigrp.md).
   s.required_ruby_version = '>= 3.2'
   # A test must not load this file: git ls-files fails where there is
