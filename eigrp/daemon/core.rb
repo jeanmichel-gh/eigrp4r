@@ -116,7 +116,8 @@ module EIGRP
             successors: d.successors.map { via(_1) },
             paths: d.paths.values.map do |p|
               { via: via(p.source), interface: p.interface, rd: p.rd, cd: p.cd, external: !p.internal?,
-                feasible: p.rd < d.fd || d.successors.include?(p.source) }
+                feasible: p.rd < d.fd || d.successors.include?(p.source),
+                reported: p.reported.to_tlv, computed: p.computed.to_tlv }
             end,
             replies_awaited: d.pending.map { via(_1) }.sort }
         end

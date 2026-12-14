@@ -47,6 +47,9 @@ module EIGRP
     # The last sequence number taken from this neighbor, nil before the
     # first (5.2).
     attr_accessor :last_sequence
+    # The packet taken under it, to tell a retransmission from a number
+    # used again (Validation).
+    attr_accessor :last_packet
 
     # Whether the last packet taken from it had the INIT-Flag.
     attr_accessor :last_init

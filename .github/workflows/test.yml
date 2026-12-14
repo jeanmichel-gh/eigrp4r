@@ -84,7 +84,19 @@ jobs:
         run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/config_test.rb
       - name: eigrp4r capture live, as root
         run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/capture_test.rb
+      # Step 4's gates with eigrp4rd: Ubuntu's FRR natively, then FRR
+      # 10.7.1, the newest release, in its image (docs/interop.md).
+      - name: eigrp4rd against FRR natively, as root
+        run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/eigrp4rd_frr_test.rb
+      - name: Pull FRR 10.7.1
+        run: docker pull -q quay.io/frrouting/frr:10.7.1
+      - name: eigrp4rd against FRR 10.7.1 in Docker, as root
+        run: >-
+          sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 EIGRP4R_FRR_IMAGE=quay.io/frrouting/frr:10.7.1
+          bundle exec ruby -I. test/interop/eigrp4rd_frr_test.rb
       # What FRR this job ran (amendment 1's rule 5).
       - name: FRR that ran
         if: always()
-        run: dpkg-query -W -f='native frr ${Version}\n' frr 2>/dev/null || echo "no native FRR"
+        run: |
+          dpkg-query -W -f='native frr ${Version}\n' frr 2>/dev/null || echo "no native FRR"
+          docker image inspect -f '{{index .RepoDigests 0}}' quay.io/frrouting/frr:10.7.1 2>/dev/null || echo "no FRR image"

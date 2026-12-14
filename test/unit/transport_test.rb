@@ -196,6 +196,25 @@ class Transport_Test < Test::Unit::TestCase
     assert_equal 11, ack.ack
   end
 
+  # 6.5: FRR's eigrpd sends a REPLY under the number of the UPDATE before
+  # it (docs/interop.md). Another packet is no retransmission: it is
+  # delivered and acknowledged, and recorded.
+  def test_a_number_used_again_for_another_packet_is_taken
+    h = Hand.new
+    h.hello
+    h.from(B, opcode: :update, flags: [:init], sequence: 10, ack: 1)
+    h.from(B, opcode: :update, flags: [:eot], sequence: 11)
+    h.clear
+    h.from(B, opcode: :reply, sequence: 11)
+    assert_empty h.events(Transport::Discard)
+    assert_equal [:reply], h.events(Transport::Deliver).map { _1.packet.opcode }
+    assert_equal [[:sequence_reused]], h.events(Transport::Record).map { |e| e.findings.map(&:name) }
+    assert_equal 11, h.sends.last.packet.ack
+    h.clear
+    h.from(B, opcode: :reply, sequence: 11)
+    assert_equal [:discard_and_ack], h.events(Transport::Discard).map(&:verdict), 'the REPLY again is a duplicate'
+  end
+
   # 5.2: a packet older than the last taken is out of order, dropped and
   # not acknowledged; 6.5: a gap is not (the counter is the sender's, for
   # all its neighbors).

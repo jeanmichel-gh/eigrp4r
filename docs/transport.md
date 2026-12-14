@@ -59,6 +59,18 @@ no sample (Karn's rule).
   INIT: FRR's eigrpd restarts an adjacency with an INIT that can carry
   the number of the plain UPDATE before it (`docs/interop.md`), and
   that is a restart, not a duplicate.
+- **A duplicate is the same packet again.** 5.2 says "Duplicate packets
+  are also discarded upon receipt", and acknowledged. A duplicate is a
+  retransmission: the number already taken, on the same packet, its
+  opcode, its flags but the CR-Flag (Figure 8 sends a multicast packet
+  again by unicast) and its TLVs. FRR's eigrpd also sends a different
+  packet under a number it used before, against 6.5's "unique with
+  respect to a sending router": an End-of-Table and then a multicast
+  UPDATE, or an UPDATE and then a REPLY (`docs/interop.md`). Dropped,
+  that REPLY would leave the route Active until SIA. So such a packet is
+  taken and acknowledged, with the finding `sequence_reused`, recorded;
+  `:strict` discards it as a duplicate. The owner's decision,
+  2026-12-14.
 - **Conditional receive.** 6.7.3 says each address in a SEQUENCE TLV "is
   a neighbor that should not enter Conditionally Received mode". 6.5
   says a router enters CR-Mode on a HELLO with a SEQUENCE TLV, and
