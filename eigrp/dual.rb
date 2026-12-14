@@ -99,6 +99,7 @@ module EIGRP
       @sia_time = sia_time
       @max_paths = max_paths
       @table = {}
+      @origins = {} # prefix => the Metric a connect was given
       @neighbors = {}
       @outbox = []
       @depth = 0
@@ -178,14 +179,19 @@ module EIGRP
 
     # A directly connected network on +interface+, advertised as an
     # internal route (5.4.1.1); nil takes it away.
-    def connect(prefix, interface)
+    #
+    # +metric+, a Metric, is the vector advertised in place of the
+    # link's: eigrp4r-sim's routes, each as far away as it is told.
+    def connect(prefix, interface, metric: nil)
       batch do
         d = (@table[prefix] ||= Destination.new(prefix))
         if interface
           l = @links.fetch(interface)
-          v = Metric.new(l.delay, l.bandwidth, l.mtu, 0, l.reliability, l.load)
+          v = metric || Metric.new(l.delay, l.bandwidth, l.mtu, 0, l.reliability, l.load)
+          metric ? @origins[prefix] = metric : @origins.delete(prefix)
           d.paths[:connected] = path(:connected, Metric.new(0, 0, l.mtu, 0, 255, 1), v, nil, interface)
         else
+          @origins.delete(prefix)
           d.paths.delete(:connected)
         end
         handle(d, :link, :connected)
@@ -198,7 +204,7 @@ module EIGRP
         @links[interface] = metric
         @table.values.each do |d|
           d.paths.values.select { |p| p.interface == interface }.each do |p|
-            next connect(d.prefix, interface) if p.connected?
+            next connect(d.prefix, interface, metric: @origins[d.prefix]) if p.connected?
 
             q = d.paths[p.source] = path(p.source, p.reported, p.reported.through(metric), p.external, interface)
             handle(d, q.cd > p.cd ? :worse : :link, p.source)
