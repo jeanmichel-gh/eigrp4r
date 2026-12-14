@@ -108,7 +108,9 @@ eigrp/daemon/       eigrp4rd: config.rb (its file), core.rb (the daemon on
                     a clock, without sockets), io.rb (a raw socket per
                     interface), runner.rb (the loop), api.rb, events.rb,
                     server.rb (the program), client.rb and cli.rb
-                    (eigrp4r-cli); as ldp4r's ldp/daemon/
+                    (eigrp4r-cli); as ldp4r's ldp/daemon/; kernel.rb
+                    and netlink.rb (routes with protocol 192, the IPv4
+                    half of ospfv2's Fib::Netlink)
 eigrp/logging.rb    the daemon's log lines, from ldp4r
 exe/                eigrp4rd and eigrp4r-cli
 eigrp/runtime/      clock.rb and scheduler.rb, copied from bfd4r (from
@@ -117,11 +119,14 @@ test/unit/          the unit tier: one test file per source file
 test/unit/docs/     tests that hold docs/ to the code
 test/interop/       root, FRR natively in network namespaces: lab.rb,
                     speaker.rb (our Transport on a raw socket) and the
-                    wire check, frr_test.rb; daemon_test.rb, two eigrp4rd
+                    wire check, frr_test.rb; pair.rb, two namespaces
+                    for eigrp4rd: daemon_test.rb, two eigrp4rd, and
+                    kernel_test.rb, their routes beside others'
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
                     for tcpdump; wire.rb, routers (Transport or Router)
                     on segments on one manual clock; core_pair.rb, two
-                    eigrp4rd Cores on one link
+                    eigrp4rd Cores on one link; fake_netlink.rb, the
+                    kernel's table in memory
 test/fixtures/      captures of FRR's eigrpd, below
 docs/               building-objects.md, transport.md, dual.md, interop.md,
                     eigrp4rd.md
@@ -295,10 +300,12 @@ The interop tier needs root and FRR, natively:
 ```sh
 sudo env "PATH=$PATH" bundle exec ruby test/interop/frr_test.rb
 sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/daemon_test.rb
+sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/kernel_test.rb
 ```
 
 `test/interop/daemon_test.rb` runs two `eigrp4rd` in network
-namespaces; it needs root only.
+namespaces, and `kernel_test.rb` their routes in the kernel beside a
+static and a RIP route; they need root only.
 
 `frr_test.rb` is the wire check against FRR's `eigrpd` (`docs/interop.md`): two
 network namespaces, FRR in one and `test/interop/speaker.rb` (our
@@ -396,7 +403,7 @@ put RIP first.
 | 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | Built (#1) |
 | 2. `Neighbor` and `Transport` on a manual clock | Built (#2); the wire check against FRR's `eigrpd` with it (#3) |
 | 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
-| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): this pull request. Then 4b the kernel, 4c `config.*`, 4d `eigrp4r capture`, and 4e the wire and mixed-vendor gates with `eigrp4rd` in the place of `test/interop/speaker.rb` |
+| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): this pull request. Then 4c `config.*`, 4d `eigrp4r capture`, and 4e the wire and mixed-vendor gates with `eigrp4rd` in the place of `test/interop/speaker.rb` |
 | 5. `Fault`, `Behaviour`, the functional tier | Not started |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |
 | 7. Authentication, confirmed on the wire against FRR | Not started |

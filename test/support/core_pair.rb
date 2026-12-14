@@ -38,10 +38,11 @@ class CorePair
                               **more)
   end
 
-  def initialize
+  # netlinks: { a: or b: => a netlink (FakeNetlink) } for a kernel.
+  def initialize(netlinks: {}, **config)
     @clock = Runtime::ManualClock.new
-    @a = Daemon::Core.new(config: CorePair.config(1), clock: @clock)
-    @b = Daemon::Core.new(config: CorePair.config(2), clock: @clock)
+    @a = Daemon::Core.new(config: CorePair.config(1, **config), clock: @clock, netlink: netlinks[:a])
+    @b = Daemon::Core.new(config: CorePair.config(2, **config), clock: @clock, netlink: netlinks[:b])
     @address = { @a => '10.0.12.1', @b => '10.0.12.2' }
     @sent = Hash.new { |h, k| h[k] = [] }
     @stopped = []
@@ -53,7 +54,8 @@ class CorePair
 
   def stop(core)
     @stopped << core
-    carry(1, core.stop)
+    sends = core.stop
+    core == @a ? carry(1, sends) : carry(1, [], sends)
   end
 
   # Each core's sends reach the other; then time moves from timer to

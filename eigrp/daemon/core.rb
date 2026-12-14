@@ -25,6 +25,7 @@ require 'eigrp/runtime/clock'
 require 'eigrp/runtime/scheduler'
 require 'eigrp/daemon/config'
 require 'eigrp/daemon/events'
+require 'eigrp/daemon/kernel'
 
 module EIGRP
   module Daemon
@@ -36,17 +37,22 @@ module EIGRP
     # event stream, and what is left for the sockets comes back: the
     # Transport::Send packets, in order.
     #
-    #   core = Core.new(config: c, clock: clock)
+    # With a netlink (Netlink, or a fake), the kernel follows what DUAL
+    # installs after every input (Kernel); without one, nothing is
+    # written, as in the unit tests of the protocol.
+    #
+    #   core = Core.new(config: c, clock: clock, netlink: Netlink.new)
     #   sends = core.start
     #   sends = core.receive('eth1', '10.0.1.2', octets, multicast: true)
     #   sends = core.tick if core.next_due && core.next_due <= clock.now
     class Core
       DUAL_OPCODES = %i[query reply sia_query sia_reply].freeze
 
-      attr_reader :config, :router, :events, :clock
+      attr_reader :config, :router, :events, :clock, :kernel
 
-      def initialize(config:, clock:, events: nil)
+      def initialize(config:, clock:, events: nil, netlink: nil)
         @config = config
+        @kernel = netlink && Kernel.new(netlink: netlink, metric: config.kernel_metric)
         @clock = clock
         @scheduler = Runtime::Scheduler.new(clock)
         @events = events || Events.new(clock: -> { clock.wall })
@@ -61,6 +67,7 @@ module EIGRP
       # HELLOs on every interface that is not passive, and each
       # interface's subnet as connected.
       def start
+        note_all(@kernel.start) if @kernel
         @router.start
         @config.networks.each { |name, prefix| @router.network(prefix, name) }
         take
@@ -76,10 +83,13 @@ module EIGRP
         take
       end
 
-      # A goodbye on every interface (6.7.7).
+      # A goodbye on every interface (6.7.7), and our routes out of the
+      # kernel.
       def stop
         @router.stop
-        take
+        sends = take
+        note_all(@kernel.stop) if @kernel
+        sends
       end
 
       # Resets one neighbor, or all, as the hold time would; each comes
@@ -131,10 +141,16 @@ module EIGRP
 
       # What DUAL installs: a connected subnet is the kernel's own, and
       # is not here. A route that is Active has no next hop (eigrp.md,
-      # "The kernel while a route is Active").
+      # "The kernel while a route is Active"). With a kernel, each says
+      # whether it is in, why not, and what the kernel itself holds.
       def routes
+        view = @kernel&.view || {}
         @router.kernel.sort.map do |prefix, hops|
-          { prefix: prefix, next_hops: hops.map { |a, i| { via: a, interface: i } } }
+          row = { prefix: prefix, next_hops: hops.map { |a, i| { via: a, interface: i } } }
+          next row unless @kernel
+
+          row.merge(installed: @kernel.installed[prefix] == hops, error: @kernel.failed[prefix],
+                    kernel: (view[prefix] || []).map { |a, i| { via: a, interface: i } })
         end
       end
 
@@ -144,10 +160,19 @@ module EIGRP
 
       def via(source) = source == :connected ? 'connected' : source.address
 
+      # The sends so far; first the kernel follows what DUAL installs.
+      # Every packet and timer comes here, so a route the kernel refused
+      # is tried again at the next one: a learned route has a neighbor,
+      # whose HELLO timer fires every hello_interval.
       def take
+        note_all(@kernel.sync(@router.kernel)) if @kernel
         out = @sends
         @sends = []
         out
+      end
+
+      def note_all(notes)
+        notes.each { |level, message, data| @events.publish(:route, "kernel: #{message}", level: level, data: data) }
       end
 
       def output(e)
