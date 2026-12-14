@@ -146,6 +146,36 @@ module EIGRP
     # tcpdump 4.99's -v lines for the header, joined:
     #   EIGRP v2, opcode: Update (1), chksum: 0x6cac, Flags: [End-of-Table], seq: 0x00000002, ack: 0x00000001, VRID: 0, AS: 100, length: 29
     # length counts the TLVs, as tcpdump's does.
+    # The packet's fields at +offset+ in a frame, for the packet pane
+    # (EIGRP::Capture): the header of 6.5, then each TLV's, then any
+    # trailer.
+    def to_capture(offset = 0)
+      f = Capture.method(:field)
+      o = offset
+      set = FLAG_NAMES.filter_map { |name, text| text if @flags & FLAGS[name] != 0 }
+      bits = FLAGS.map { |name, bit| f.(FLAG_NAMES[name], o + 4, 4, @flags & bit != 0 ? 1 : 0, @flags & bit != 0 ? 'set' : 'not set', mask: bit) }
+      other = 0xffff_ffff & ~FLAGS.values.sum
+      bits << f.('other flags', o + 4, 4, (@flags & other) >> 4, format('0x%08x', @flags & other), mask: other)
+      sum = checksum_ok? ? format('0x%04x', checksum) : format('0x%04x, wrong: 0x%04x expected', checksum, computed_checksum)
+      kids = [f.('version', o, 1, @version, @version.to_s),
+              f.('opcode', o + 1, 1, @opcode, "#{@opcode} #{OPCODE_NAMES.fetch(@opcode, 'unknown')}"),
+              f.('checksum', o + 2, 2, checksum, sum),
+              f.('flags', o + 4, 4, @flags, set.empty? ? 'none' : set.join(', '), children: bits),
+              f.('sequence', o + 8, 4, @sequence, @sequence.to_s),
+              f.('acknowledgment', o + 12, 4, @ack, @ack.to_s),
+              f.('virtual router ID', o + 16, 2, @vrid, @vrid.to_s),
+              f.('autonomous system', o + 18, 2, @as, @as.to_s)]
+      at = o + SIZE
+      @tlvs.each do |t|
+        kids << t.to_capture(at)
+        at += 4 + t.value.bytesize + t.trailer.bytesize
+      end
+      kids << f.('trailer', at, @trailer.bytesize, Capture.hex(@trailer)) unless @trailer.empty?
+      f.('EIGRP', o, at + @trailer.bytesize - o, nil,
+         format('%s, AS %d, seq %d, ack %d', OPCODE_NAMES.fetch(@opcode, "opcode #{@opcode}"), @as, @sequence, @ack),
+         children: kids)
+    end
+
     def to_s
       set = FLAG_NAMES.filter_map { |name, text| text if @flags & FLAGS[name] != 0 }
       format('EIGRP v%d, opcode: %s (%d), chksum: 0x%04x, Flags: [%s], seq: 0x%08x, ack: 0x%08x, VRID: %d, AS: %d, length: %d',

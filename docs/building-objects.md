@@ -55,6 +55,22 @@ protocols and route flags take the RFC's names, or their numbers.
 EIGRP::Packet.new(opcode: 5, as: 100) == EIGRP::Packet.new(opcode: :hello, as: 100)   # => true
 ```
 
+## Shown in a capture
+
+`to_capture(offset)` gives a packet's, or a TLV's, fields for
+routescope's packet pane, each with its offset in the frame and its
+length, what the wire holds and the text shown (`docs/capture.md`).
+Every bit of `encode` belongs to exactly one field, and the fields
+follow the octets even when a Length field lies.
+
+```ruby
+EIGRP::TLV.new(type: :multicast_sequence, sequence: 9).to_capture(20)
+# => {name: "Next Multicast Sequence TLV", offset: 20, length: 8, show: "Multicast Sequence TLV (0x0005), length: 8, sequence: 9",
+#     children: [{name: "type", offset: 20, length: 2, value: 5, show: "0x0005 multicast_sequence"},
+#                {name: "length", offset: 22, length: 2, value: 8, show: "8"},
+#                {name: "sequence", offset: 24, length: 4, value: 9, show: "9"}]}
+```
+
 ## Reading
 
 `to_hash` gives back what built the object. A field at its default is

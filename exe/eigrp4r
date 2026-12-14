@@ -1,0 +1,48 @@
+#!/usr/bin/env ruby
+#--
+# Copyright 2026 Jean-Michel Esnault.
+# All rights reserved.
+# See LICENSE.txt for permissions.
+#
+#
+# This file is part of EIGRP4R.
+#
+# EIGRP4R is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# EIGRP4R is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with EIGRP4R.  If not, see <http://www.gnu.org/licenses/>.
+#++
+# frozen_string_literal: true
+
+root = File.expand_path('..', __dir__)
+$LOAD_PATH.unshift(root) unless $LOAD_PATH.include?(root)
+$stdout.sync = true
+
+USAGE = <<~TEXT
+  Usage: eigrp4r COMMAND [options]
+
+    capture   EIGRP frames as JSON lines, for routescope's packet pane
+              (eigrp4r capture -h)
+TEXT
+
+case ARGV.first
+when 'capture'
+  require 'eigrp4r'
+  require 'eigrp/capture'
+  exit EIGRP::Capture.run(ARGV)
+when '-h', '--help', nil
+  print USAGE
+  exit(ARGV.empty? ? 1 : 0)
+else
+  warn "eigrp4r: unknown command #{ARGV.first.inspect}"
+  warn USAGE
+  exit 1
+end
