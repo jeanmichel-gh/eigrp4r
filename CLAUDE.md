@@ -210,6 +210,14 @@ UPDATEs unsigned under HMAC-SHA-256; it says goodbye with all six
 K-values at 255; and it neither sent a QUERY when a neighbor went nor
 advertised a redistributed static route.
 
+## Other daemons are for interop
+
+FRR's `eigrpd` is what eigrp4r is tested against, in the wire tests,
+the mixed-vendor test, the fault matrix and routescope's labs. It does
+not replace it. Released FRR only, never FRR built from master: the
+runner's Ubuntu package in CI and on ospflab for `test/interop`, and
+`quay.io/frrouting/frr:10.7.1` for the fixtures.
+
 ## Interop in stages, and receive policies
 
 routescope's `docs/design/protocol-conventions.md`, amendments 1 and 2
@@ -287,6 +295,7 @@ omits unless `EIGRP4R_REQUIRE_DOCKER` or the like is set.
 - New behaviour needs a test. A fix needs a test that failed before it.
   **Check that the proof proved something:** break the code on
   purpose and see the test fail. Commit before you break it.
+- Nothing is merged without the owner's explicit word.
 - Larger work starts with a design in routescope's `docs/design/`,
   approved by the owner before any code.
 - Update a branch by rebasing on `origin/develop-eigrp` and pushing with
@@ -301,6 +310,9 @@ omits unless `EIGRP4R_REQUIRE_DOCKER` or the like is set.
 - Do not delete or weaken a test to make a change pass.
 - If you find a bug you are not fixing, list it in the pull request.
 - Keep this file true in the pull request that makes it false.
+- Nothing about routescope's cloud plans goes in this repository: not
+  its documents, this file, branches, commits or pull requests. It is
+  public.
 - Write in plain, short sentences: code comments, documents, pull
   requests.
 
