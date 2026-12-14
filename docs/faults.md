@@ -117,6 +117,9 @@ Each act is an `EIGRP::Behaviour::Acted` event, beside the Router's own.
   only once it is up (5.3.6).
   `auth_mismatch` is not sent there: `Transport` checks no
   authentication until step 7.
+  `eigrp4r-sim` sends each entry on the wire (`docs/sim.md`, "Faults");
+  `test/functional/sim_test.rb` sends each through it to eigrp4rd's
+  Core.
 - `test/functional/behaviours_test.rb`: each behaviour beside our
   `Router` on `test/support/wire.rb`. Silent, the neighbor goes 15 s
   after its last packet. An UPDATE never acknowledged goes 16 times in

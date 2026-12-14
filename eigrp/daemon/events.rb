@@ -54,7 +54,7 @@ module EIGRP
       # eigrp4rd's kinds (routescope docs/design/eigrp.md, events.subscribe):
       # neighbors up and down with the reason; routes going Active and
       # Passive, and their next hops; queries, replies and SIA; findings.
-      # eigrp4r-sim will pass its own; overflow is always among them.
+      # eigrp4r-sim passes its own; overflow is always among them.
       KINDS = %i[neighbor route dual finding config overflow].freeze
       BACKLOG = 2000
       MAX_QUEUE = 10_000
