@@ -32,7 +32,9 @@
 # with an internal route to PREFIX. Each event goes to EVENTS as a JSON
 # line. USR1 withdraws the route, an UPDATE with it unreachable to every
 # neighbor up. It never answers a QUERY or an SIA-QUERY, though its
-# transport acknowledges each. TERM says goodbye and exits.
+# transport acknowledges each. TERM says goodbye and exits. With
+# EIGRP4R_SPEAKER_WIDE set, the route goes in a Multiprotocol Internal
+# Route TLV, with wide metrics (6.9.3), in place of the classic one.
 
 $LOAD_PATH.unshift(File.expand_path('../..', __dir__))
 require 'eigrp4r'
@@ -61,6 +63,10 @@ log.sync = true
 note = ->(h) { log.puts(JSON.generate(h)) }
 
 route = { type: :ipv4_internal, next_hop: '0.0.0.0', delay: 2560, bandwidth: 2560, mtu: 1500, prefix: prefix }
+if ENV['EIGRP4R_SPEAKER_WIDE']
+  route = { type: :mp_internal, afi: :ipv4, router_id: address, mtu: 1500, delay: 10_000_000, bandwidth: 100_000,
+            next_hop: '0.0.0.0', prefix: prefix }
+end
 transport = nil
 output = lambda do |e|
   case e

@@ -106,7 +106,7 @@ goes through `mgmtd`, which the lab does not run.
 
 ## What FRR does, recorded and not chased
 
-`test/interop/frr_readings.rb` measures the first five below, on FRR
+`test/interop/frr_readings.rb` measures the six below, on FRR
 natively or in `EIGRP4R_FRR_IMAGE`'s container. It prints what RFC 7868
 asks and what FRR did. It gates nothing, and CI does not run it:
 
@@ -151,6 +151,14 @@ reading.
    loopback on with bandwidth 25600 (100 Mb/s) and hop count 0, where
    256000 and 1 are due, and its own FD was 30720, not 261120. Its
    delay, 5120, adds the link's.
+
+6. **It sends classic metrics only, and ignores wide ones.** Every
+   route TLV FRR sent was the classic IPv4 Internal Route TLV. Our
+   speaker's route in a Multiprotocol Internal Route TLV with wide
+   metrics (6.9.3) FRR acknowledged and did not take: no entry, no
+   route. So `eigrp4rd`'s wide-metric TLVs have no peer to check them
+   (routescope `docs/design/eigrp.md`, the owner's answer 5); the codec's
+   own octets are tested against 6.9's layout.
 
 What FRR's `eigrpd` keeps installed while Active, and its SIA timer,
 cannot be read: it never goes Active. FRR 10.7.1 (2026-08-31) is its

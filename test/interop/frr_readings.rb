@@ -22,6 +22,7 @@
 
 require 'json'
 require 'rbconfig'
+require 'eigrp4r'
 require_relative 'net'
 
 # What FRR's eigrpd does where it parts from RFC 7868, measured on
@@ -164,8 +165,37 @@ module FrrReadings
   end
 end
 
+module FrrReadings
+  module_function
+
+  # 6. Wide metrics (6.9): what FRR sends, and whether it takes a route
+  #    in a Multiprotocol Internal Route TLV from our speaker.
+  def wide_metrics
+    ENV['EIGRP4R_SPEAKER_WIDE'] = '1'
+    n = Net.new('r6', { q: :speaker, f: :frr }, [[:q, :f, {}]])
+    dest = "#{n[:q].loopback}/32"
+    n.start(:f)
+    n.start(:q)
+    up(n, [%i[f q]])
+    sleep 5
+    sent = n.events(:q).select { _1['event'] == 'deliver' }.flat_map { _1['tlvs'] }.map { _1['type'] }.uniq
+    packets = ->(kind) { n.events(:q).select { _1['event'] == kind }.map { EIGRP::Packet.new([_1['hex']].pack('H*')) } }
+    ours = packets.('send').find { |pk| pk.tlvs.grep(EIGRP::TLV::MpInternal).any? }
+    acked = ours && packets.('receive').any? { _1.ack == ours.sequence }
+    say("6. #{n.frr_version}: wide metrics",
+        'a Multiprotocol Internal Route TLV carries a route with wide metrics (6.9.3)',
+        ["the route TLVs it sent us: #{sent - %w[parameter software_version sequence multicast_sequence]}",
+         "our route in a multiprotocol TLV, #{acked ? 'acknowledged' : 'not acknowledged'}: " \
+         "kernel #{n.next_hops(:f, dest)}, " \
+         "#{topology_line(n, :f, dest)}"])
+  ensure
+    ENV.delete('EIGRP4R_SPEAKER_WIDE')
+    n&.close
+  end
+end
+
 if $PROGRAM_NAME == __FILE__
   why = Net.missing
   abort "frr_readings: #{why}" if why
-  %i[successor_lost withdrawal query_from_successor vector_and_sequence].each { FrrReadings.send(_1) }
+  %i[successor_lost withdrawal query_from_successor vector_and_sequence wide_metrics].each { FrrReadings.send(_1) }
 end
