@@ -74,6 +74,32 @@ module EIGRP
         notes
       end
 
+      # Our routes moved to a new metric: each added at it, then deleted
+      # at the old one, so traffic never sees a hole.
+      def remetric(metric)
+        old = @metric
+        @metric = metric
+        return [] if metric == old
+
+        @failed.clear
+        @installed.keys.flat_map do |prefix|
+          notes = []
+          begin
+            @netlink.add(Netlink::Route.new(prefix, @installed[prefix], metric))
+          rescue Netlink::Error => e
+            @installed.delete(prefix)
+            @failed[prefix] = e.message
+            notes << [:warn, "#{prefix} not in the kernel: #{e.message}", { prefix: prefix }]
+          end
+          begin
+            @netlink.delete(Netlink::Route.new(prefix, [], old))
+          rescue Netlink::Error => e
+            notes << [:warn, "#{prefix} at #{old} could not be deleted: #{e.message}", { prefix: prefix }]
+          end
+          notes
+        end
+      end
+
       def stop
         @failed.clear
         @installed.keys.flat_map { remove(_1) }

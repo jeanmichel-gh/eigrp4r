@@ -86,6 +86,21 @@ class Kernel_Test < Test::Unit::TestCase
     assert_equal [['10.9.5.0/24', 90]], @nl.table.keys
   end
 
+  def test_a_new_metric
+    @k.sync('10.9.0.0/24' => A, '10.9.1.0/24' => A)
+    @nl.put('10.9.1.0/24', 70, 4) # static, at the new metric
+    notes = @k.remetric(70)
+    assert_equal [[:warn, '10.9.1.0/24 not in the kernel: another route to 10.9.1.0/24 with metric 70 is in the kernel',
+                   { prefix: '10.9.1.0/24' }]], notes
+    assert_equal({ ['10.9.0.0/24', 70] => [192, A], ['10.9.1.0/24', 70] => [4, [['10.9.9.9', 'x']]] }, @nl.table,
+                 'none left at 90; the static kept')
+    assert_empty @k.remetric(70), 'the same metric: nothing'
+    @nl.table.delete(['10.9.1.0/24', 70])
+    @k.sync('10.9.0.0/24' => A, '10.9.1.0/24' => A)
+    assert_equal({ '10.9.0.0/24' => A, '10.9.1.0/24' => A }, @nl.ours, 'tried again at the next sync')
+    assert_equal [70], @nl.table.keys.map(&:last).uniq
+  end
+
   def test_the_kernels_view
     @k.sync('10.9.0.0/24' => A)
     @nl.table[['10.9.0.0/24', 90]] = [192, B]

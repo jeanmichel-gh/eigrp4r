@@ -87,6 +87,9 @@ module EIGRP
     #              SIA-QUERY goes at half of it
     # max_paths    equal-cost successors installed, at most
     attr_reader :k, :links, :sia_time, :max_paths
+    # A new active time takes effect at the next half-interval a
+    # destination starts; one running keeps its own.
+    attr_writer :sia_time
 
     def initialize(scheduler:, output:, links:, k: TLV::Parameter::DEFAULT_K, sia_time: 180, max_paths: 4)
       @scheduler = scheduler
@@ -105,6 +108,12 @@ module EIGRP
     def destination(prefix) = @table[prefix]
 
     def prefixes = @table.keys
+
+    # Cancels every active timer, for a router that stops: none fires
+    # into a DUAL no longer listened to.
+    def stop
+      @table.each_value { |d| d.sia_timer&.cancel }
+    end
 
     # What show.topology will answer: one Hash per destination.
     def table

@@ -92,6 +92,8 @@ class Pair
     Process.wait(pid)
   end
 
+  def pid(r) = @pids.fetch(r)
+
   def log(r) = File.read(File.join(@dir, "#{r}.log")) rescue ''
 
   def cli(r, *args)

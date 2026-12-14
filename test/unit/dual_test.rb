@@ -474,6 +474,27 @@ class Dual_Test < Test::Unit::TestCase
     assert_equal 360, stuck_at.round
   end
 
+  # A router that stops leaves no active timer to fire into a DUAL no
+  # longer listened to.
+  def test_stop_cancels_the_active_timers
+    go_active_ourselves
+    @out.clear
+    @dual.stop
+    @scheduler.advance(400)
+    assert_empty @out
+  end
+
+  # A new active time is taken at the next destination to go Active.
+  def test_a_new_active_time
+    @dual.sia_time = 40
+    go_active_ourselves
+    @out.clear
+    @scheduler.advance(19)
+    assert_empty sends(@out, :sia_query)
+    @scheduler.advance(1)
+    assert_equal 3, sends(@out, :sia_query).size, 'to each owing a REPLY, at half of 40 s, not of 180'
+  end
+
   # Only a REPLY clears the flag; an SIA-REPLY without ACTIVE extends
   # nothing.
   def test_an_sia_reply_without_active_extends_nothing

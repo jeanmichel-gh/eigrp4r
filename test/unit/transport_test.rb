@@ -325,6 +325,24 @@ class Transport_Test < Test::Unit::TestCase
   # --- hold time and goodbye ---------------------------------------------
 
   # 5.3.1: with nothing heard for the Hold Time, the neighbor is gone.
+  # A new HELLO interval and Hold Time, from the next HELLO on, and no
+  # neighbor reset: B takes the Hold Time from each HELLO.
+  def test_a_new_hello_interval_and_hold_time
+    w = pair
+    w[:a].update(hello_interval: 2, hold_time: 40)
+    w.run(5.5)
+    w.hops.clear
+    w.run(10)
+    assert_equal 5, w.hops.count { _1.from == :a }, 'a HELLO every 2 s'
+    w.lose(1000) { |hop| hop.from == :a }
+    w.run(38)
+    assert_empty w.events(:b, Transport::NeighborDown)
+    w.run(3)
+    assert_equal [:hold_time_expired], w.events(:b, Transport::NeighborDown).map(&:reason)
+    e = assert_raise(ArgumentError) { w[:a].update(rto_max: 1) }
+    assert_equal 'only hello_interval and hold_time change while running, not rto_max', e.message
+  end
+
   def test_hold_time_expires
     w = pair
     w.lose(1000) { |hop| hop.from == :b }

@@ -49,7 +49,8 @@ module EIGRP
 
         One eigrp4rd per network namespace: a second one finds the
         namespace's lock held and exits with status 1, before opening a
-        socket.
+        socket. SIGHUP reads FILE again, as config.replace and
+        config.commit; INT and TERM stop it, with a goodbye.
       TEXT
 
       LOCK = "\0eigrp4r-proto-88"
@@ -99,7 +100,7 @@ module EIGRP
         runner.start
         logger.call(:info, "eigrp4rd #{EIGRP::VERSION} AS #{config.as} on #{config.active.join(', ')} " \
                            "answers on #{api.shown_path}")
-        stop ? stop.pop : wait_for_signals
+        stop ? stop.pop : wait_for_signals { reload(opts[:file], runner, logger) }
         logger.call(:info, 'eigrp4rd stopping')
         0
       rescue Config::Error, Netlink::Error, SystemCallError, ArgumentError => e
@@ -138,16 +139,39 @@ module EIGRP
         thread&.kill
       end
 
+      # Until INT or TERM; a HUP is a reload, given to the block.
       def wait_for_signals
         r, w = IO.pipe
-        %w[INT TERM].each do |sig|
+        { 'INT' => 'x', 'TERM' => 'x', 'HUP' => 'h' }.each do |sig, byte|
           Signal.trap(sig) do
-            w.write_nonblock('x')
+            w.write_nonblock(byte)
           rescue IOError, SystemCallError
             nil
           end
         end
-        r.read(1)
+        loop do
+          break unless r.read(1) == 'h'
+
+          yield
+        end
+      end
+
+      # SIGHUP: the file read again, then config.replace and
+      # config.commit, so a reload is what a console's commit is.
+      def reload(file, runner, logger)
+        tree = Config.read(file)
+        answer = runner.on_loop do |c|
+          a, sends = c.candidate.reload(tree)
+          runner.act(sends)
+          a
+        end
+        if answer[:ok]
+          logger.call(:info, "reload: #{answer[:changes].size} change(s)#{answer[:warnings].map { "; #{_1}" }.join}")
+        else
+          logger.call(:error, "reload refused, the running file stays: #{answer[:errors].join('; ')}")
+        end
+      rescue Config::Error, StandardError => e
+        logger.call(:error, "reload failed, the running file stays: #{e.message}")
       end
 
       def usage(status)

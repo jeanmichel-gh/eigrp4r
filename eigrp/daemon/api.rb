@@ -61,8 +61,8 @@ module EIGRP
       KEEPALIVE = 15
       VERSION = 1
 
-      # routescope docs/design/eigrp.md, "Its API". config.* (a candidate
-      # and a commit, as bgp4rd's) is not built yet.
+      # routescope docs/design/eigrp.md, "Its API". config.* is a candidate
+      # and a commit, in the shapes of bgp4rd's (Candidate).
       METHODS = {
         'api.info' => ->(a, _p) { a.info },
         'show.topology' => ->(a, p) { a.on_core { |c| c.topology(p['prefix']&.to_s) } },
@@ -71,7 +71,15 @@ module EIGRP
         },
         'show.interfaces' => ->(a, _p) { a.on_core(&:interfaces) },
         'show.routes' => ->(a, _p) { a.on_core(&:routes) },
-        'show.configuration' => ->(a, _p) { a.on_core(&:configuration) },
+        'show.configuration' => ->(a, p) { a.on_core { |c| c.candidate.configuration(p) } },
+        'config.changed' => ->(a, p) { a.on_core { |c| c.candidate.changed?(p) } },
+        'config.compare' => ->(a, p) { a.on_core { |c| c.candidate.compare(p) } },
+        'config.replace' => ->(a, p) { a.on_core { |c| c.candidate.replace(p) } },
+        'config.load' => ->(a, p) { a.on_core { |c| c.candidate.load(p) } },
+        'config.commit' => ->(a, p) { a.commit(p) },
+        'config.discard' => ->(a, p) { a.on_core { |c| c.candidate.discard(p) } },
+        'config.history' => ->(a, p) { a.on_core { |c| c.candidate.history(p) } },
+        'config.rollback' => ->(a, p) { a.on_core { |c| c.candidate.rollback(p) } },
         'clear.neighbors' => ->(a, p) { a.clear(p) }
       }.freeze
       STREAM_METHODS = %w[events.subscribe events.unsubscribe].freeze
@@ -79,7 +87,8 @@ module EIGRP
       # so no file permission keeps another user in the namespace out:
       # these are for allowed_uids only, by the connecting process's
       # credentials (SO_PEERCRED, unix(7)).
-      PRIVILEGED = %w[clear.neighbors].freeze
+      PRIVILEGED = %w[clear.neighbors config.replace config.load config.commit config.discard
+                      config.rollback].freeze
 
       class InUse < StandardError; end
 
@@ -172,6 +181,15 @@ module EIGRP
           cleared, sends = c.clear_neighbors(p['address']&.to_s)
           @runner.act(sends)
           { cleared: cleared }
+        end
+      end
+
+      # Checks the candidate, or commits it; the sends go out.
+      def commit(p)
+        @runner.on_loop do |c|
+          answer, sends = c.candidate.commit(p)
+          @runner.act(sends)
+          answer
         end
       end
 
