@@ -173,3 +173,6 @@ a manual clock.
   TERM.
 - **`test/unit/docs/sim_doc_test.rb`** holds this document's table to
   the code.
+- **`test/interop/fault_matrix_test.rb`**, root, sends every fault and
+  behaviour through eigrp4r-sim to eigrp4rd, and writes
+  `docs/fault-matrix.md`.

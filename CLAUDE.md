@@ -146,8 +146,11 @@ test/interop/       root, FRR natively in network namespaces: lab.rb,
                     for eigrp4rd: daemon_test.rb, two eigrp4rd,
                     kernel_test.rb, their routes beside others', and
                     config_test.rb, config.* and SIGHUP; capture_test.rb,
-                    eigrp4r capture live, with tcpdump; sim_test.rb,
-                    eigrp4r-sim against eigrp4rd; net.rb, any
+                    eigrp4r capture live, with tcpdump; sim_pair.rb,
+                    Pair with eigrp4r-sim in b: sim_test.rb, eigrp4r-sim
+                    against eigrp4rd, and fault_matrix_test.rb, every
+                    fault and behaviour against eigrp4rd, which writes
+                    docs/fault-matrix.md (fault_matrix.rb); net.rb, any
                     number of namespaces, each eigrp4rd, FRR (natively or
                     in EIGRP4R_FRR_IMAGE's container) or the speaker:
                     eigrp4rd_frr_test.rb, step 4's wire and mixed-vendor
@@ -459,7 +462,7 @@ put RIP first.
 | 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
 | 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): built (#10). 4d, `eigrp4r capture` and `to_capture` on the packet and every TLV (`docs/capture.md`): built (#11). 4e, the wire and mixed-vendor gates with `eigrp4rd` against FRR 10.5.1 and 10.7.1, and FRR's readings (`docs/interop.md`): built (#12). FRR never goes Active, so the mixed-vendor gate checks `eigrp4rd` querying FRR only; FRR querying waits for an FRR release that goes Active (the owner, 2026-12-14) |
 | 5. `Fault`, `Behaviour`, the functional tier | In three topics. 5a, `EIGRP::Fault`, one crafted packet per finding, and the functional tier with each sent to our `Router` (`docs/faults.md`): built (#13). 5b, `EIGRP::Behaviour`, the eight of `docs/design/eigrp.md`, each beside our `Router` (`docs/faults.md`, "Behaviours"): built (#14). 5c, the property test on 300 random topologies (`docs/dual.md`, "Tests"), and the two DUAL fixes it found: built (#16) |
-| 6. `eigrp4r-sim` and the fault matrix | In two topics. 6a, `eigrp4r-sim`, the injector over HTTP, on eigrp4rd's Runner and raw sockets (`docs/sim.md`): this pull request. Then 6b, the fault matrix: every catalog entry and behaviour against `eigrp4rd` in network namespaces, `docs/fault-matrix.md` held by a unit test |
+| 6. `eigrp4r-sim` and the fault matrix | In two topics. 6a, `eigrp4r-sim`, the injector over HTTP, on eigrp4rd's Runner and raw sockets (`docs/sim.md`): built (#17). 6b, the fault matrix: every catalog entry and behaviour from `eigrp4r-sim` against `eigrp4rd` in network namespaces, held to RFC 7868 in CI's interop job, `docs/fault-matrix.md` held by a unit test: this pull request. `eigrp4rd` meets the RFC on every entry sent but `auth_mismatch`, until step 7; `source_not_link_local` is not sent (IPv6). FRR's column is step 10 |
 | 7. Authentication, confirmed on the wire against FRR | Not started |
 | 8, 9. routescope's integration, views and labs | After `develop-eigrp` is merged into `master` |
 | 10. FRR's behaviour | Last; may be deferred or skipped |
