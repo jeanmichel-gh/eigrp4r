@@ -157,6 +157,11 @@ docs/               building-objects.md, transport.md, dual.md, interop.md
   value does not fit its class, as `TLV::Unknown`, and the octets after
   the last whole TLV as its trailer. `encode` gives back what arrived,
   byte for byte.
+  - An object read alone, or copied, keeps every octet it is given,
+    past its own length too (as ldp4r). A container hands each part
+    only the octets its length gives it: `Packet` hands each TLV its
+    Length's octets, and a TLV read alone keeps the rest as its
+    `trailer`.
 - **Every class is built four ways:** from field values, a hash, its
   wire bytes or another instance. `encode` returns wire bytes,
   `to_hash` a hash that round trips through `new`, `to_s` tcpdump's

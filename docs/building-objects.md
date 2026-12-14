@@ -124,6 +124,30 @@ short = EIGRP::TLV.new(['0001000a010001000000'].pack('H*'))
 [short.class, short.reason]   # => [EIGRP::TLV::Unknown, :layout]
 ```
 
+A TLV read alone, or copied, is the octets its Length gives, and keeps
+any after them as its trailer, written back by `encode`. A packet hands
+each TLV only its Length's octets, so a TLV in a packet has none.
+
+```ruby
+more = EIGRP::TLV::MulticastSequence.new(sequence: 7).encode + "\xab\xcd".b
+seq = EIGRP::TLV::MulticastSequence.new(more)
+[seq.sequence, seq.trailer]   # => [7, "\xab\xcd".b]
+seq.encode == more            # => true
+seq.to_hash[:trailer]         # => "\xab\xcd".b
+```
+
+A TLV read alone, or copied, is the octets its Length gives, and keeps
+any after them as its trailer, written back by `encode`. A packet hands
+each TLV only its Length's octets, so a TLV in a packet has none.
+
+```ruby
+more = EIGRP::TLV::MulticastSequence.new(sequence: 7).encode + "\xab\xcd".b
+seq = EIGRP::TLV::MulticastSequence.new(more)
+[seq.sequence, seq.trailer]   # => [7, "\xab\xcd".b]
+seq.encode == more            # => true
+seq.to_hash[:trailer]         # => "\xab\xcd".b
+```
+
 ## Checking what was received
 
 `EIGRP::Validation` holds every receive rule, each with its section and
