@@ -9,6 +9,7 @@ is the interop check.
 The design is routescope's `docs/design/eigrp.md`, approved 2026-12-09.
 It is built to routescope's `docs/design/protocol-conventions.md`.
 
-Nothing is built yet. The first version is developed on the `develop`
-branch and merged into `master` when it is finished (`CLAUDE.md`,
-"Branches").
+The first version is developed on the `develop-eigrp` branch and merged
+into `master` when it is finished (`CLAUDE.md`, "Branches"). Built so
+far: the codec, every packet and TLV of RFC 7868 section 6, and the
+receive rules (`docs/building-objects.md`).

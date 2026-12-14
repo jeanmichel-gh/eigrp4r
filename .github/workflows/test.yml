@@ -1,0 +1,49 @@
+name: test
+
+# Each commit runs once: a pull request's commits through pull_request,
+# master and develop-eigrp through push. A newer push to a pull request
+# cancels its older run; the long-lived branches' runs are never
+# cancelled. As bfd4r's, with develop-eigrp (CLAUDE.md, "Branches").
+on:
+  push:
+    branches: [master, develop-eigrp]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ruby:
+    name: ruby ${{ matrix.ruby }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Quote versions: unquoted, YAML reads 4.0 as the number 4.
+        # From the gemspec's required_ruby_version, 3.2, to the newest.
+        ruby: ['3.2', '3.3', '3.4', '4.0']
+        experimental: [false]
+        include:
+          - ruby: head
+            experimental: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      # tcpdump reads our octets in test/unit/tcpdump_test.rb.
+      - name: tcpdump
+        run: command -v tcpdump || (sudo apt-get update -qq && sudo apt-get install -y -qq tcpdump)
+      - name: Unit tests
+        run: EIGRP4R_REQUIRE_TCPDUMP=1 bundle exec ruby test/run_unit.rb
+      - name: Unit tests with frozen string literals
+        # Catches code that mutates a string literal before Ruby freezes them.
+        run: EIGRP4R_REQUIRE_TCPDUMP=1 bundle exec ruby --enable-frozen-string-literal test/run_unit.rb
+      - name: tcpdump that ran
+        if: always()
+        run: tcpdump --version 2>&1 | head -1
