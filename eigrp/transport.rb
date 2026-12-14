@@ -107,6 +107,16 @@ module EIGRP
       @hello_timers = {}
     end
 
+    # A new HELLO interval or Hold Time, from the next HELLO on. A
+    # neighbor reads the Hold Time from each HELLO, so none is reset.
+    def update(**settings)
+      changed = settings.slice(:hello_interval, :hold_time)
+      raise ArgumentError, "only hello_interval and hold_time change while running, not #{(settings.keys - changed.keys).join(', ')}" unless changed.size == settings.size
+
+      @settings = @settings.merge(changed).freeze
+      self
+    end
+
     # The neighbors, pending and up, in the order they were found.
     def neighbors
       @neighbors.values

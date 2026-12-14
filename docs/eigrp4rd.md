@@ -13,10 +13,10 @@ sudo ip netns exec r1 exe/eigrp4r-cli show.topology --pretty
 One `eigrp4rd` runs per network namespace. A second one finds the
 namespace's lock held (`@eigrp4r-proto-88`) and exits with status 1.
 
-Built so far, as steps 4a and 4b of `eigrp.md`: the file, the sockets,
-the loop, the API and its events, and the routes in the kernel. Later
-topics of step 4: `config.*`, `eigrp4r capture`, and the gates against
-FRR's `eigrpd`.
+Built so far, as steps 4a to 4c of `eigrp.md`: the file, the sockets,
+the loop, the API and its events, the routes in the kernel, and
+`config.*` with SIGHUP. Later topics of step 4: `eigrp4r capture`, and
+the gates against FRR's `eigrpd`.
 
 ## The file
 
@@ -74,7 +74,15 @@ One JSON object per line, each way, as bgp4rd's and ldp4rd's:
 | `show.neighbors` | `address` | address, interface, state (pending or up), hold time left, uptime, SRTT, RTO, queue, last sequence |
 | `show.interfaces` | | address, bandwidth, delay, MTU, passive, hello and hold, neighbors, packets awaiting acknowledgment |
 | `show.routes` | | the next hops DUAL installs, a route that is Active with none; whether each is in the kernel, why not, and the kernel's own next hops for it |
-| `show.configuration` | | the file as running |
+| `show.configuration` | `format`, `candidate` | the running file, or with `candidate` true the candidate; YAML, or set lines with `format` `set` |
+| `config.changed` | | whether the candidate differs, a boolean |
+| `config.compare` | | what the candidate changes, as set and delete lines |
+| `config.replace` | `lines` | the candidate, from lines; `errors` |
+| `config.load` | `lines` | lines on top of the candidate; `errors` |
+| `config.commit` | `check`, `comment` | with `check`, what a commit would do; else does it: `ok`, `errors`, `warnings`, `changes` |
+| `config.discard` | | the candidate back to the running file |
+| `config.history` | | the commits, newest first: `time`, `comment`, `changes` |
+| `config.rollback` | `number` | an older file as the candidate: 0 the running one, 1 the one before the last commit |
 | `clear.neighbors` | `address` | resets one neighbor, or all, as the hold time would; for root and eigrp4rd's own user |
 | `events.subscribe` | `kinds`, `since` | turns the connection into a stream of events |
 | `events.unsubscribe` | | ends the stream |
@@ -93,11 +101,57 @@ Each event is in bgp4rd's shape: `seq`, `time`, `level`, `kind`,
 | `route` | a transition of the FSM, and the next hops installed; Passive to Passive is at debug |
 | `dual` | a QUERY, REPLY, SIA-QUERY or SIA-REPLY sent, and a neighbor reset for being stuck in active |
 | `finding` | what `Validation` found in a packet, dropped or taken |
-| `config` | the file changed (with `config.*`, not built yet) |
+| `config` | a commit: its changes, its comment and its warnings |
 | `overflow` | a reader too slow, or asking since a sequence no longer kept |
 
 A neighbor's event comes before what DUAL makes of it, so the stream
 shows a neighbor go down, then its routes move.
+
+## Its configuration while it runs
+
+`config.*` keeps a candidate beside the running file, in the nine
+shapes of bgp4rd's (bgp4r `docs/daemon.md`), which routescope's Config
+pane reads. The candidate is edited as set lines, bgp4rd's grammar
+(`EIGRP::Daemon::SetLines`):
+
+```
+set as 100
+set k 1
+set k 0
+set interfaces e0 address 10.0.12.1/24
+set interfaces e0 delay 20
+delete interfaces e1
+```
+
+- `set PATH... VALUE` and `delete PATH...`; a value with whitespace,
+  or empty, is quoted; a `#` comment and a blank line are ignored.
+- `{}` is a mapping with nothing in it, `[]` an empty list.
+- A value's type comes from its token: `true` and `false`, an integer,
+  a decimal, else a string.
+- The first `set` to a path in one call replaces what was there, and
+  the rest collect: `k` is its six lines, in order.
+
+A commit sorts what changed, comparing the two files as `eigrp4rd`
+reads them, defaults filled in, so a default written out is no change:
+
+| Class | Keys | What a commit does |
+| --- | --- | --- |
+| live | an interface's `bandwidth`, `delay` and `mtu`; `hello_interval`, `hold_time`, `sia_time`, `kernel_metric` | DUAL takes the link's new cost; HELLOs take the new interval and Hold Time from the next one, and a neighbor reads the Hold Time from each; a destination takes the new active time when it next goes Active; each route is added at the new kernel metric, then deleted at the old. No neighbor is reset |
+| reset | `as`, `k`, `max_paths` | every neighbor is told goodbye and reset with the reason `config`, a new router takes the file, and our routes are out of the kernel until they are learned again; `warnings` says so, and a check says so before |
+| restart | `socket`; an interface added, removed, given another address, or made passive or not | refused, each named with its reason in `errors`; the running file stays. The raw sockets and the API's socket are opened once, at start |
+
+`config.history` keeps the last 20 commits, and `config.rollback` the
+files before them. Writing methods (`config.replace`, `config.load`,
+`config.commit`, `config.discard`, `config.rollback`) are for root and
+`eigrp4rd`'s own user, as `clear.neighbors` is.
+
+**SIGHUP is a reload**: the file read again, as `config.replace` then
+`config.commit` with the comment `SIGHUP`, so a reload is what a
+console's commit is. One the commit refuses is logged, and the running
+file stays.
+
+`test/interop/config_test.rb` holds both on Linux, as root: a commit
+through `eigrp4r-cli` and two HUPs, one refused.
 
 ## The kernel
 

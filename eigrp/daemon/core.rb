@@ -26,6 +26,7 @@ require 'eigrp/runtime/scheduler'
 require 'eigrp/daemon/config'
 require 'eigrp/daemon/events'
 require 'eigrp/daemon/kernel'
+require 'eigrp/daemon/candidate'
 
 module EIGRP
   module Daemon
@@ -48,7 +49,7 @@ module EIGRP
     class Core
       DUAL_OPCODES = %i[query reply sia_query sia_reply].freeze
 
-      attr_reader :config, :router, :events, :clock, :kernel
+      attr_reader :config, :router, :events, :clock, :kernel, :candidate
 
       def initialize(config:, clock:, events: nil, netlink: nil)
         @config = config
@@ -58,6 +59,7 @@ module EIGRP
         @events = events || Events.new(clock: -> { clock.wall })
         @sends = []
         @router = Router.new(scheduler: @scheduler, output: method(:output), **config.router_options)
+        @candidate = Candidate.new(self)
       end
 
       def now = @clock.now
@@ -154,9 +156,40 @@ module EIGRP
         end
       end
 
-      def configuration = @config.to_hash
+      # A committed file (Candidate#commit). With +reset+, a new router
+      # in place of this one, every neighbor told goodbye; else each
+      # change made live. Answers the sends.
+      def reconfigure(config, reset:)
+        old = @config
+        @config = config
+        if reset
+          @router.neighbors.each do |nb|
+            publish(:neighbor, "#{nb.address} on #{nb.interface} down: config", nb, level: :warn, state: 'down',
+                                                                                     reason: 'config')
+          end
+          @router.stop
+          @router = Router.new(scheduler: @scheduler, output: method(:output), **config.router_options)
+          @router.start
+          config.networks.each { |name, prefix| @router.network(prefix, name) }
+        else
+          live(old, config)
+        end
+        note_all(@kernel.remetric(config.kernel_metric)) if @kernel
+        take
+      end
 
       private
+
+      def live(old, config)
+        if [old.hello_interval, old.hold_time] != [config.hello_interval, config.hold_time]
+          @router.transport.update(hello_interval: config.hello_interval, hold_time: config.hold_time)
+        end
+        @router.dual.sia_time = config.sia_time
+        config.interfaces.each do |name, i|
+          link = i.slice(:bandwidth, :delay, :mtu)
+          @router.dual.link(name, Metric.link(**link)) unless old.interfaces[name].slice(:bandwidth, :delay, :mtu) == link
+        end
+      end
 
       def via(source) = source == :connected ? 'connected' : source.address
 

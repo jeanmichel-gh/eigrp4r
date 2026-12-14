@@ -23,6 +23,7 @@
 require 'yaml'
 require 'ipaddr'
 require 'eigrp/tlv'
+require 'eigrp/daemon/set_lines'
 
 module EIGRP
   module Daemon
@@ -55,10 +56,14 @@ module EIGRP
       DEFAULT_SOCKET = '@eigrp4rd'
       DEFAULTS = { bandwidth: 100_000, delay: 10, mtu: 1500 }.freeze
 
-      attr_reader :socket, :as, :k, :hello_interval, :hold_time, :sia_time, :max_paths, :kernel_metric, :interfaces
+      # tree: the file as given, every key a String, for config.*.
+      attr_reader :tree, :socket, :as, :k, :hello_interval, :hold_time, :sia_time, :max_paths, :kernel_metric, :interfaces
 
-      def self.load(path)
-        new(YAML.safe_load(File.read(path), filename: path) || {})
+      def self.load(path) = new(read(path))
+
+      # The file's mapping, unchecked.
+      def self.read(path)
+        YAML.safe_load(File.read(path), filename: path) || {}
       rescue Psych::SyntaxError, SystemCallError => e
         raise Error, e.message
       end
@@ -70,7 +75,8 @@ module EIGRP
       def initialize(hash = {})
         raise Error, 'the file is not a YAML mapping' unless hash.is_a?(Hash)
 
-        h = hash.transform_keys(&:to_s)
+        @tree = SetLines.deep_copy(hash)
+        h = @tree
         refuse(h.keys - TOP, 'key')
         @socket = (h['socket'] || DEFAULT_SOCKET).to_s
         @as = integer(h['as'] || raise(Error, 'as is needed: the autonomous system, 1 to 65535'), 'as', 1, 65_535)

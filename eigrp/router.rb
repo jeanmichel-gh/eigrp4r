@@ -55,7 +55,11 @@ module EIGRP
     end
 
     def start = @transport.start.then { self }
-    def stop = @transport.stop
+    # A goodbye on every interface, and DUAL's timers cancelled.
+    def stop
+      @dual.stop
+      @transport.stop
+    end
     def neighbors = @transport.neighbors
 
     def receive(octets, **meta)

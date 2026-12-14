@@ -119,8 +119,4 @@ class Core_Test < Test::Unit::TestCase
     e = assert_raise(ArgumentError) { @a.clear_neighbors('10.9.9.9') }
     assert_match(/no neighbor 10.9.9.9/, e.message)
   end
-
-  def test_configuration
-    assert_equal 100, @a.configuration[:as]
-  end
 end

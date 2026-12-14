@@ -80,6 +80,8 @@ jobs:
         run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/daemon_test.rb
       - name: eigrp4rd's routes in the kernel, beside a static and a RIP route, as root
         run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/kernel_test.rb
+      - name: eigrp4rd's config.* and SIGHUP, as root
+        run: sudo env "PATH=$PATH" EIGRP4R_REQUIRE_FRR=1 bundle exec ruby -I. test/interop/config_test.rb
       # What FRR this job ran (amendment 1's rule 5).
       - name: FRR that ran
         if: always()
