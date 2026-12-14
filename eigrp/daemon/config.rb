@@ -44,18 +44,18 @@ module EIGRP
     class Config
       class Error < StandardError; end
 
-      TOP = %w[socket as k hello_interval hold_time sia_time max_paths interfaces].freeze
+      TOP = %w[socket as k hello_interval hold_time sia_time max_paths kernel_metric interfaces].freeze
       INTERFACE = %w[address bandwidth delay mtu passive].freeze
       # Keys of eigrp.md that a later step builds: named, so the refusal
       # says when, not only that.
       LATER = {
-        'authentication' => 'step 7', 'kernel_metric' => 'step 4, the kernel',
+        'authentication' => 'step 7',
         'redistribute' => 'a later step', 'neighbors' => 'a later step'
       }.freeze
       DEFAULT_SOCKET = '@eigrp4rd'
       DEFAULTS = { bandwidth: 100_000, delay: 10, mtu: 1500 }.freeze
 
-      attr_reader :socket, :as, :k, :hello_interval, :hold_time, :sia_time, :max_paths, :interfaces
+      attr_reader :socket, :as, :k, :hello_interval, :hold_time, :sia_time, :max_paths, :kernel_metric, :interfaces
 
       def self.load(path)
         new(YAML.safe_load(File.read(path), filename: path) || {})
@@ -79,6 +79,9 @@ module EIGRP
         @hold_time = integer(h.fetch('hold_time', 15), 'hold_time', 1, 65_535)
         @sia_time = number(h.fetch('sia_time', 180), 'sia_time', 1, 65_535)
         @max_paths = integer(h.fetch('max_paths', 4), 'max_paths', 1, 32)
+        # The kernel's priority for our routes: below rip4rd's 120, so a
+        # node running both prefers EIGRP (eigrp.md, "The daemon").
+        @kernel_metric = integer(h.fetch('kernel_metric', 90), 'kernel_metric', 1, 0xffff_ffff)
         @interfaces = parse_interfaces(h['interfaces'] || raise(Error, 'interfaces is needed'))
       end
 
@@ -100,7 +103,7 @@ module EIGRP
 
       def to_hash
         { socket: @socket, as: @as, k: @k, hello_interval: @hello_interval, hold_time: @hold_time,
-          sia_time: @sia_time, max_paths: @max_paths,
+          sia_time: @sia_time, max_paths: @max_paths, kernel_metric: @kernel_metric,
           interfaces: @interfaces.transform_values { |i| i.except(:length).merge(address: "#{i[:address]}/#{i[:length]}") } }
       end
 

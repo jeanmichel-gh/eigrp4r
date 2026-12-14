@@ -21,5 +21,5 @@ far:
 - DUAL, section 3: the topology table, the sixteen transitions, the
   active time, and the classic metric (`docs/dual.md`);
 - `eigrp4rd` and `eigrp4r-cli`: the router on raw sockets, its file,
-  and its API and events (`docs/eigrp4rd.md`). Routes in the kernel come
-  next.
+  its API and events, and its routes in the kernel with protocol 192,
+  no other protocol's touched (`docs/eigrp4rd.md`).

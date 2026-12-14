@@ -26,6 +26,7 @@ require 'json'
 require 'stringio'
 require 'eigrp/daemon/server'
 require 'eigrp/daemon/client'
+require_relative '../../support/fake_netlink'
 
 # eigrp4rd, the program: its options, a file it refuses, one daemon per
 # namespace, and a run with its API answering, with datagram socket
@@ -90,7 +91,7 @@ class Server_Test < Test::Unit::TestCase
     stop = Thread::Queue.new
     sock = "@eigrp4rd-server-test-#{Process.pid}"
     status = nil
-    t = Thread.new { status = server.start(['-f', file, '-s', sock, '--log', File.join(@dir, 'log')], {}, stop: stop, open: open) }
+    t = Thread.new { status = server.start(['-f', file, '-s', sock, '--log', File.join(@dir, 'log')], {}, stop: stop, open: open, netlink: FakeNetlink.new) }
     client = connect(sock, t)
     assert_equal %w[e0 lo], client.call('show.interfaces', {}).map { _1['name'] }
     assert_equal ['e0'], peers.keys, 'no socket on the passive interface'

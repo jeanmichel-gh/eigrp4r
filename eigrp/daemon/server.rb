@@ -27,6 +27,7 @@ require 'eigrp/runtime/clock'
 require 'eigrp/daemon/config'
 require 'eigrp/daemon/core'
 require 'eigrp/daemon/io'
+require 'eigrp/daemon/netlink'
 require 'eigrp/daemon/runner'
 require 'eigrp/daemon/api'
 
@@ -59,8 +60,10 @@ module EIGRP
       end
 
       # stop: a Queue that ends the daemon when popped, for tests; else
-      # INT or TERM. open: Io's socket opener, replaced in tests.
-      def start(argv, env = ENV, stop: nil, open: nil)
+      # INT or TERM. open: Io's socket opener, and netlink: the kernel's,
+      # each replaced in tests.
+      def start(argv, env = ENV, stop: nil, open: nil, netlink: nil)
+        netlink_for = netlink ? -> { netlink } : -> { Netlink.new }
         opts = parse(argv)
         return usage(0) if opts[:help]
         if opts[:version]
@@ -81,7 +84,8 @@ module EIGRP
           @err.puts "eigrp4rd: #{e.message}"
           return 1
         end
-        core = Core.new(config: config, clock: Runtime::MonotonicClock.new)
+        netlink = netlink_for.call
+        core = Core.new(config: config, clock: Runtime::MonotonicClock.new, netlink: netlink)
         logs = log_events(core.events, logger)
         runner = nil
         io_options = { interfaces: config.active.to_h { [_1, config.interfaces[_1][:address]] },
@@ -98,7 +102,7 @@ module EIGRP
         stop ? stop.pop : wait_for_signals
         logger.call(:info, 'eigrp4rd stopping')
         0
-      rescue Config::Error, SystemCallError, ArgumentError => e
+      rescue Config::Error, Netlink::Error, SystemCallError, ArgumentError => e
         @err.puts "eigrp4rd: #{e.message}"
         1
       ensure
@@ -106,6 +110,7 @@ module EIGRP
         api&.stop
         io&.close
         flush_logs(logs)
+        netlink&.close
         lock&.close
       end
 

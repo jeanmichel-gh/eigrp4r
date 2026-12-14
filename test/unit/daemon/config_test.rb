@@ -40,8 +40,8 @@ class Config_Test < Test::Unit::TestCase
 
   def test_defaults
     c = config
-    assert_equal [100, [1, 0, 1, 0, 0, 0], 5, 15, 180, 4, '@eigrp4rd'],
-                 [c.as, c.k, c.hello_interval, c.hold_time, c.sia_time, c.max_paths, c.socket]
+    assert_equal [100, [1, 0, 1, 0, 0, 0], 5, 15, 180, 4, 90, '@eigrp4rd'],
+                 [c.as, c.k, c.hello_interval, c.hold_time, c.sia_time, c.max_paths, c.kernel_metric, c.socket]
     assert_equal({ 'eth1' => { address: '10.0.1.1', length: 24, bandwidth: 100_000, delay: 10, mtu: 1500, passive: false } },
                  c.interfaces)
   end
@@ -63,7 +63,8 @@ class Config_Test < Test::Unit::TestCase
     refused(/unknown key colour/, colour: 1)
     refused(/unknown keys colour, size/, colour: 1, size: 2)
     refused(/authentication is not built yet \(step 7\)/, authentication: {})
-    refused(/kernel_metric is not built yet/, kernel_metric: 90)
+    refused(/redistribute is not built yet/, redistribute: [])
+    refused(/kernel_metric is an integer from 1/, kernel_metric: 0)
     refused(/as is an integer from 1 to 65535, not 0/, as: 0)
     refused(/k is six integers/, k: [1, 0, 1])
     refused(/K2 is an integer from 0 to 255, not 256/, k: [1, 256, 1, 0, 0, 0])
