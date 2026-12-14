@@ -70,7 +70,7 @@ class Core_Test < Test::Unit::TestCase
   def test_interfaces
     start
     e0, lo = @a.interfaces
-    assert_equal({ name: 'e0', address: '10.0.12.1/24', bandwidth: 100_000, delay: 10, mtu: 1500, passive: false,
+    assert_equal({ name: 'e0', address: '10.0.12.1/24', bandwidth: 100_000, delay: 10, mtu: 1500, passive: false, authentication: nil,
                    hello_interval: 1, hold_time: 3, neighbors: ['10.0.12.2'], pending_packets: 0 }, e0)
     assert_equal [true, nil, []], [lo[:passive], lo[:hello_interval], lo[:neighbors]]
   end

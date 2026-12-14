@@ -120,8 +120,9 @@ Some entries cannot be sent, or leave something behind:
 - **The route in an entry's UPDATE**, 198.51.100.0/24 or 203.0.113.0/24,
   stays at the receiver until the neighbor goes, since the neighbor
   itself does not know of it.
-- **`auth_mismatch` is accepted by eigrp4rd.** It checks no
-  authentication until step 7.
+- **Authentication.** An interface's `authentication`, as eigrp4rd's,
+  signs and checks the neighbor's packets (`docs/authentication.md`). A
+  fault's octets go as the catalog builds them, unsigned.
 
 ### Behaviours
 

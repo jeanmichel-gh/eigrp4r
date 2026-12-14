@@ -23,6 +23,7 @@
 require 'yaml'
 require 'ipaddr'
 require 'eigrp/tlv'
+require 'eigrp/auth'
 require 'eigrp/daemon/set_lines'
 
 module EIGRP
@@ -36,21 +37,28 @@ module EIGRP
     #     eth1: { address: 10.0.1.1/24 }
     #     eth2: { address: 10.0.2.1/24, bandwidth: 10000, delay: 100 }
     #     lo:   { address: 192.0.2.1/32, passive: true }
+    #     eth3:
+    #       address: 10.0.3.1/24
+    #       authentication: { mode: md5, key: secret, key_id: 1 }
     #
     # Each interface runs EIGRP and its subnet is advertised as connected.
     # A passive one forms no neighbors and opens no socket; its subnet is
     # still advertised. bandwidth is in kb/s and delay in tens of
     # microseconds, as RFC 7868 5.6.1 and FRR's interface commands take
-    # them.
+    # them. authentication is md5 or hmac-sha-256 with its key, as FRR's
+    # `ip authentication mode eigrp` and key chain take them; key_id is
+    # 1 for md5 and 0 for hmac-sha-256 by default, as FRR sends them
+    # (eigrp/auth.rb, docs/authentication.md).
     class Config
       class Error < StandardError; end
 
       TOP = %w[socket as k hello_interval hold_time sia_time max_paths kernel_metric interfaces].freeze
-      INTERFACE = %w[address bandwidth delay mtu passive].freeze
+      INTERFACE = %w[address bandwidth delay mtu passive authentication].freeze
+      AUTHENTICATION = %w[mode key key_id].freeze
       # Keys of eigrp.md that a later step builds: named, so the refusal
       # says when, not only that.
       LATER = {
-        'authentication' => 'step 7',
+        'authentication' => 'built under each interface',
         'redistribute' => 'a later step', 'neighbors' => 'a later step'
       }.freeze
       DEFAULT_SOCKET = '@eigrp4rd'
@@ -103,14 +111,24 @@ module EIGRP
 
       def router_options
         { as: @as, k: @k, sia_time: @sia_time, max_paths: @max_paths, passive: passive,
-          hello_interval: @hello_interval, hold_time: @hold_time,
+          hello_interval: @hello_interval, hold_time: @hold_time, auth: auth,
           interfaces: @interfaces.transform_values { _1.slice(:address, :bandwidth, :delay, :mtu) } }
       end
+
+      # { name => Auth } for the interfaces that authenticate.
+      def auth = @interfaces.filter_map { |name, i| [name, i[:authentication]] if i[:authentication] }.to_h
 
       def to_hash
         { socket: @socket, as: @as, k: @k, hello_interval: @hello_interval, hold_time: @hold_time,
           sia_time: @sia_time, max_paths: @max_paths, kernel_metric: @kernel_metric,
-          interfaces: @interfaces.transform_values { |i| i.except(:length).merge(address: "#{i[:address]}/#{i[:length]}") } }
+          interfaces: @interfaces.transform_values { |i| shown(i) } }
+      end
+
+      # An interface as answered: its key never.
+      def shown(i)
+        h = i.except(:length, :authentication).merge(address: "#{i[:address]}/#{i[:length]}")
+        a = i[:authentication]
+        a ? h.merge(authentication: { mode: a.mode, key_id: a.key_id }) : h
       end
 
       private
@@ -119,7 +137,11 @@ module EIGRP
         return if keys.empty?
 
         later, unknown = keys.partition { LATER.key?(_1) }
-        raise Error, "#{later.first} is not built yet (#{LATER[later.first]})" unless later.empty?
+        unless later.empty?
+          raise Error, "#{later.first} goes under an interface, not at the top" if later.first == 'authentication'
+
+          raise Error, "#{later.first} is not built yet (#{LATER[later.first]})"
+        end
 
         raise Error, "unknown #{what}#{'s' if unknown.size > 1} #{unknown.join(', ')}"
       end
@@ -138,8 +160,24 @@ module EIGRP
                    bandwidth: integer(i.fetch('bandwidth', DEFAULTS[:bandwidth]), "#{name} bandwidth", 1, 10**7),
                    delay: integer(i.fetch('delay', DEFAULTS[:delay]), "#{name} delay", 1, 0xffff_ffff / 256),
                    mtu: integer(i.fetch('mtu', DEFAULTS[:mtu]), "#{name} mtu", 68, 0xff_ffff),
-                   passive: boolean(i.fetch('passive', false), "#{name} passive") }]
+                   passive: boolean(i.fetch('passive', false), "#{name} passive"),
+                   authentication: parse_authentication(i['authentication'], name) }.compact]
         end
+      end
+
+      def parse_authentication(value, name)
+        return nil if value.nil?
+        raise Error, "#{name} authentication is a mapping with a mode and a key, not #{value.inspect}" unless value.is_a?(Hash)
+
+        a = value.transform_keys(&:to_s)
+        refuse(a.keys - AUTHENTICATION, "key of #{name} authentication")
+        type = Auth::MODES[a['mode']] or
+          raise Error, "#{name} authentication mode is #{Auth::MODES.keys.join(' or ')}, not #{a['mode'].inspect}"
+        key = a['key']
+        raise Error, "#{name} authentication key is a non-empty string" unless key.is_a?(String) && !key.empty?
+
+        key_id = a.key?('key_id') ? integer(a['key_id'], "#{name} authentication key_id", 0, 0xffff_ffff) : nil
+        Auth.new(type: type, key: key, key_id: key_id)
       end
 
       def parse_address(value, name)

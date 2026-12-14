@@ -102,6 +102,5 @@ no sample (Karn's rule).
 ## Not here yet
 
 - Interfaces going up and down, and sockets: step 4.
-- Authentication: step 7.
 - Graceful restart (the RS and EOT flags): a later specification.
 - Packet pacing on slow links (5.2.1), and jitter on HELLOs.

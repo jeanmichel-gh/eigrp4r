@@ -87,8 +87,8 @@ module EIGRP
     # 6.7.2's figure shows one octet each for the type and the length, and
     # no key ID, sequence or pad; no sender was seen to follow it. Auth
     # Type 2 is MD5 (6.7.2.1), 3 HMAC-SHA-256 (6.7.2.2). Auth Length is
-    # worked out from the digest unless given. Computing the digest is
-    # step 7's.
+    # worked out from the digest unless given. EIGRP::Auth computes the
+    # digest (eigrp/auth.rb).
     class Authentication < Base
       NAME = :authentication
       KEYS = %i[auth_type auth_length key_id key_sequence pad digest].freeze

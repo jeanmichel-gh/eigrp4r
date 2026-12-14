@@ -37,7 +37,9 @@ module EIGRP
     # - live: a link's bandwidth, delay and MTU (DUAL's link cost change),
     #   the HELLO interval and Hold Time (from the next HELLO on), the
     #   active time (from the next destination to go Active), and the
-    #   kernel metric (each route added at it, then deleted at the old);
+    #   kernel metric (each route added at it, then deleted at the old),
+    #   and an interface's authentication (from the next packet on: a
+    #   neighbor whose key no longer checks goes at its Hold Time);
     # - reset: the AS, the K-values and max_paths. Every neighbor is
     #   reset with a goodbye, and our routes are out of the kernel until
     #   they are learned again. A check says so before;

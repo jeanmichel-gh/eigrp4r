@@ -95,6 +95,8 @@ eigrp/tlv/route.rb  the route TLVs: classic (6.8), community, and
                     multiprotocol with the wide metric (6.9)
 eigrp/validation.rb EIGRP::Validation: the receive rules and the receive
                     policies
+eigrp/auth.rb       EIGRP::Auth: MD5 and HMAC-SHA-256 digests, FRR's,
+                    signed and checked (docs/authentication.md)
 eigrp/fault.rb      EIGRP::Fault: the catalog of crafted packets, one per
                     finding (docs/faults.md)
 eigrp/behaviour.rb  EIGRP::Behaviour: a Router whose script misbehaves over
@@ -154,7 +156,8 @@ test/interop/       root, FRR natively in network namespaces: lab.rb,
                     number of namespaces, each eigrp4rd, FRR (natively or
                     in EIGRP4R_FRR_IMAGE's container) or the speaker:
                     eigrp4rd_frr_test.rb, step 4's wire and mixed-vendor
-                    gates, and frr_readings.rb, what FRR does where it
+                    gates; auth_test.rb, authentication between two
+                    eigrp4rd and against FRR; and frr_readings.rb, what FRR does where it
                     parts from RFC 7868, run by hand
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
                     for tcpdump; wire.rb, routers (Transport, Router or
@@ -166,7 +169,7 @@ test/support/       pcap.rb, which reads the fixtures and writes a pcap
                     kernel's table in memory
 test/fixtures/      captures of FRR's eigrpd, below
 docs/               building-objects.md, transport.md, dual.md, interop.md,
-                    eigrp4rd.md
+                    eigrp4rd.md, authentication.md
 ```
 
 ## Conventions
@@ -269,6 +272,17 @@ between FRR 10.7.1 containers (`quay.io/frrouting/frr:10.7.1`), AS 100:
 | `frr-plain.pcap` | three routers coming up: HELLOs, the INIT exchange, UPDATEs with routes, ACKs; a router paused past its hold time and back |
 | `frr-md5.pcap` | MD5 on both, key 1 "secret": HELLOs only, as no neighbor formed in 30 s; FRR's goodbye after `clear ip eigrp neighbors` |
 | `frr-hmac-sha-256.pcap` | HMAC-SHA-256 on both: signed HELLOs, and the INIT and End-of-Table UPDATEs with no authentication TLV |
+
+Captured on ospflab, 2026-12-14, on FRR's side of a veth pair, AS 100,
+FRR (10.0.1.2) with key 1 "secret" and test/interop/speaker.rb
+(10.0.1.1) sending unsigned, which FRR takes, so FRR comes up and signs
+its INIT and UPDATEs too (`docs/authentication.md`):
+
+| File | What |
+| --- | --- |
+| `frr-md5-up.pcap` | FRR 10.7.1, MD5: signed HELLOs, acknowledgments, INIT and UPDATEs; its first HELLO, before vtysh gave it the key, unsigned |
+| `frr-10.5.1-md5-up.pcap` | FRR 10.5.1, Ubuntu's, natively, MD5: the same |
+| `frr-10.5.1-hmac-sha-256.pcap` | FRR 10.5.1, HMAC-SHA-256: HELLOs whose digests never check, and unsigned UPDATEs |
 
 What they show of FRR, recorded and not chased (amendment 1): its
 multicast UPDATE carries a non-zero acknowledgment, which 5.2 forbids
@@ -462,7 +476,7 @@ put RIP first.
 | 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
 | 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): built (#10). 4d, `eigrp4r capture` and `to_capture` on the packet and every TLV (`docs/capture.md`): built (#11). 4e, the wire and mixed-vendor gates with `eigrp4rd` against FRR 10.5.1 and 10.7.1, and FRR's readings (`docs/interop.md`): built (#12). FRR never goes Active, so the mixed-vendor gate checks `eigrp4rd` querying FRR only; FRR querying waits for an FRR release that goes Active (the owner, 2026-12-14) |
 | 5. `Fault`, `Behaviour`, the functional tier | In three topics. 5a, `EIGRP::Fault`, one crafted packet per finding, and the functional tier with each sent to our `Router` (`docs/faults.md`): built (#13). 5b, `EIGRP::Behaviour`, the eight of `docs/design/eigrp.md`, each beside our `Router` (`docs/faults.md`, "Behaviours"): built (#14). 5c, the property test on 300 random topologies (`docs/dual.md`, "Tests"), and the two DUAL fixes it found: built (#16) |
-| 6. `eigrp4r-sim` and the fault matrix | In two topics. 6a, `eigrp4r-sim`, the injector over HTTP, on eigrp4rd's Runner and raw sockets (`docs/sim.md`): built (#17). 6b, the fault matrix: every catalog entry and behaviour from `eigrp4r-sim` against `eigrp4rd` in network namespaces, held to RFC 7868 in CI's interop job, `docs/fault-matrix.md` held by a unit test: this pull request. `eigrp4rd` meets the RFC on every entry sent but `auth_mismatch`, until step 7; `source_not_link_local` is not sent (IPv6). FRR's column is step 10 |
-| 7. Authentication, confirmed on the wire against FRR | Not started |
+| 6. `eigrp4r-sim` and the fault matrix | In two topics. 6a, `eigrp4r-sim`, the injector over HTTP, on eigrp4rd's Runner and raw sockets (`docs/sim.md`): built (#17). 6b, the fault matrix: every catalog entry and behaviour from `eigrp4r-sim` against `eigrp4rd` in network namespaces, held to RFC 7868 in CI's interop job, `docs/fault-matrix.md` held by a unit test: built (#18). `eigrp4rd` meets the RFC on every entry sent; `source_not_link_local` is not sent (IPv6). FRR's column is step 10 |
+| 7. Authentication, confirmed on the wire against FRR | MD5 and HMAC-SHA-256 with FRR's digests, per interface, in eigrp4rd and eigrp4r-sim (`docs/authentication.md`): this pull request. Confirmed one way: every packet FRR 10.5.1 signed with MD5, and 10.7.1 in either mode, checks with its key, and fails with another but an MD5 INIT, whose digest has no key; we sign as FRR does. FRR accepting ours stays unverified, since neither release tested checks a digest it could accept. Under HMAC-SHA-256 FRR's unsigned packets are discarded, as 6.7.2 asks. No authenticated adjacency forms with either release in either mode (the owner, 2026-12-14; routescope `docs/design/eigrp.md`, "From step 7's measurements") |
 | 8, 9. routescope's integration, views and labs | After `develop-eigrp` is merged into `master` |
 | 10. FRR's behaviour | Last; may be deferred or skipped |
