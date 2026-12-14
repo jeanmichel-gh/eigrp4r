@@ -20,6 +20,7 @@
 # along with EIGRP4R.  If not, see <http://www.gnu.org/licenses/>.
 #++
 
+require 'eigrp/capture/field'
 require 'eigrp/codec'
 
 module EIGRP
@@ -55,6 +56,17 @@ module EIGRP
     }.freeze
 
     CLASSES = {}
+
+    # Each type's name in the packet pane.
+    CAPTURE_NAMES = {
+      parameter: 'Parameter', authentication: 'Authentication', sequence: 'Sequence',
+      software_version: 'Software Version', multicast_sequence: 'Next Multicast Sequence',
+      peer_information: 'Peer Information', peer_termination: 'Peer Termination', tid_list: 'Topology ID List',
+      ipv4_internal: 'IPv4 Internal Route', ipv4_external: 'IPv4 External Route', ipv4_community: 'IPv4 Community',
+      ipv6_internal: 'IPv6 Internal Route', ipv6_external: 'IPv6 External Route', ipv6_community: 'IPv6 Community',
+      mp_request: 'Multiprotocol Request', mp_internal: 'Multiprotocol Internal Route',
+      mp_external: 'Multiprotocol External Route'
+    }.freeze
 
     module_function
 
@@ -149,6 +161,19 @@ module EIGRP
         encode.unpack1('H*')
       end
 
+      # The TLV's fields at +offset+ in a frame, for the packet pane
+      # (EIGRP::Capture): the type and length, then capture_value's.
+      def to_capture(offset = 0)
+        f = Capture.method(:field)
+        size = 4 + value.bytesize
+        named = TYPES.key(type)
+        kids = [f.('type', offset, 2, type, named ? format('0x%04x %s', type, named) : format('0x%04x', type)),
+                f.('length', offset + 2, 2, length, length == size ? length.to_s : "#{length}, the value has #{size - 4} octets")]
+        kids.concat(capture_value(offset + 4))
+        kids << f.('trailer', offset + size, trailer.bytesize, Capture.hex(trailer)) unless trailer.empty?
+        f.(capture_name, offset, size + trailer.bytesize, nil, to_s, children: kids)
+      end
+
       def to_hash
         h = { type: self.class::NAME }.merge(fields)
         h[:length] = @length unless @length.nil?
@@ -166,6 +191,18 @@ module EIGRP
       end
 
       private
+
+      def capture_name
+        named = CAPTURE_NAMES[TYPES.key(type)]
+        named ? "#{named} TLV" : format('TLV 0x%04x', type)
+      end
+
+      # The value's fields; its octets, unless a class reads them.
+      def capture_value(at)
+        value.empty? ? [] : [Capture.field('value', at, value.bytesize, Capture.hex(value))]
+      end
+
+      def f(...) = Capture.field(...)
 
       def build(fields)
         fields = fields.dup
@@ -215,6 +252,10 @@ module EIGRP
 
       private
 
+      def capture_name = @reason ? "#{super}, not read (#{@reason})" : super
+
+      private
+
       def build(fields)
         fields = fields.dup
         @type = Codec.number_of('TLV type', fields.delete(:type), TYPES, 16)
@@ -233,3 +274,4 @@ end
 
 require 'eigrp/tlv/generic'
 require 'eigrp/tlv/route'
+require 'eigrp/tlv/capture'

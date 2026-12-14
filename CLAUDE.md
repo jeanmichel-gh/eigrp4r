@@ -113,7 +113,13 @@ eigrp/daemon/       eigrp4rd: config.rb (its file), core.rb (the daemon on
                     half of ospfv2's Fib::Netlink); candidate.rb and
                     set_lines.rb (config.*, bgp4rd's shapes and grammar)
 eigrp/logging.rb    the daemon's log lines, from ldp4r
-exe/                eigrp4rd and eigrp4r-cli
+exe/                eigrp4rd, eigrp4r-cli, and eigrp4r (its command
+                    capture)
+eigrp/capture.rb,   eigrp4r capture: tcpdump into a pcap reader, frames
+eigrp/capture/      dissected down to Packet#to_capture, JSON lines for
+                    routescope's packet pane; bfd4r-capture's, on IP
+                    protocol 88 (docs/capture.md). TLV#to_capture's value
+                    fields are in eigrp/tlv/capture.rb
 eigrp/runtime/      clock.rb and scheduler.rb, copied from bfd4r (from
                     isis): protocol time, real or manual
 test/unit/          the unit tier: one test file per source file
@@ -123,7 +129,8 @@ test/interop/       root, FRR natively in network namespaces: lab.rb,
                     wire check, frr_test.rb; pair.rb, two namespaces
                     for eigrp4rd: daemon_test.rb, two eigrp4rd,
                     kernel_test.rb, their routes beside others', and
-                    config_test.rb, config.* and SIGHUP
+                    config_test.rb, config.* and SIGHUP; capture_test.rb,
+                    eigrp4r capture live, with tcpdump
 test/support/       pcap.rb, which reads the fixtures and writes a pcap
                     for tcpdump; wire.rb, routers (Transport or Router)
                     on segments on one manual clock; core_pair.rb, two
@@ -304,12 +311,14 @@ sudo env "PATH=$PATH" bundle exec ruby test/interop/frr_test.rb
 sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/daemon_test.rb
 sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/kernel_test.rb
 sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/config_test.rb
+sudo env "PATH=$PATH" bundle exec ruby -I. test/interop/capture_test.rb
 ```
 
 `test/interop/daemon_test.rb` runs two `eigrp4rd` in network
 namespaces, `kernel_test.rb` their routes in the kernel beside a
-static and a RIP route, and `config_test.rb` a commit and SIGHUP; they
-need root only.
+static and a RIP route, `config_test.rb` a commit and SIGHUP, and
+`capture_test.rb` `eigrp4r capture` on their link; they need root only,
+and the last tcpdump.
 
 `frr_test.rb` is the wire check against FRR's `eigrpd` (`docs/interop.md`): two
 network namespaces, FRR in one and `test/interop/speaker.rb` (our
@@ -407,7 +416,7 @@ put RIP first.
 | 1. The codec: the header, every TLV, the checksum, `Validation`, the `to_hash` catalog, `docs/building-objects.md` | Built (#1) |
 | 2. `Neighbor` and `Transport` on a manual clock | Built (#2); the wire check against FRR's `eigrpd` with it (#3) |
 | 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
-| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): this pull request. Then 4d `eigrp4r capture`, and 4e the wire and mixed-vendor gates with `eigrp4rd` in the place of `test/interop/speaker.rb` |
+| 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): built (#10). 4d, `eigrp4r capture` and `to_capture` on the packet and every TLV (`docs/capture.md`): this pull request. Then 4e the wire and mixed-vendor gates with `eigrp4rd` in the place of `test/interop/speaker.rb` |
 | 5. `Fault`, `Behaviour`, the functional tier | Not started |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |
 | 7. Authentication, confirmed on the wire against FRR | Not started |
