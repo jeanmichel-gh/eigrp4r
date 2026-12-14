@@ -19,4 +19,7 @@ far:
   (`docs/transport.md`), checked on the wire against FRR's `eigrpd`
   (`docs/interop.md`);
 - DUAL, section 3: the topology table, the sixteen transitions, the
-  active time, and the classic metric (`docs/dual.md`).
+  active time, and the classic metric (`docs/dual.md`);
+- `eigrp4rd` and `eigrp4r-cli`: the router on raw sockets, its file,
+  and its API and events (`docs/eigrp4rd.md`). Routes in the kernel come
+  next.
