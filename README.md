@@ -30,4 +30,6 @@ far:
 - `eigrp4rd` against FRR's `eigrpd` 10.5.1 and 10.7.1: the adjacency and
   routes both ways, and convergence when `eigrp4rd` loses a link and
   queries FRR; what FRR does where it parts from RFC 7868, measured
-  (`docs/interop.md`).
+  (`docs/interop.md`);
+- `EIGRP::Fault`: one crafted packet for each receive rule, each sent to
+  our router under each receive policy (`docs/faults.md`).

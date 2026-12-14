@@ -44,6 +44,8 @@ jobs:
       - name: Unit tests with frozen string literals
         # Catches code that mutates a string literal before Ruby freezes them.
         run: EIGRP4R_REQUIRE_TCPDUMP=1 bundle exec ruby --enable-frozen-string-literal test/run_unit.rb
+      - name: Functional tests
+        run: bundle exec ruby test/run_functional.rb
       - name: tcpdump that ran
         if: always()
         run: tcpdump --version 2>&1 | head -1

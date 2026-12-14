@@ -95,6 +95,8 @@ eigrp/tlv/route.rb  the route TLVs: classic (6.8), community, and
                     multiprotocol with the wide metric (6.9)
 eigrp/validation.rb EIGRP::Validation: the receive rules and the receive
                     policies
+eigrp/fault.rb      EIGRP::Fault: the catalog of crafted packets, one per
+                    finding (docs/faults.md)
 eigrp/neighbor.rb   EIGRP::Neighbor: one neighbor's state, hold timer,
                     retransmission queue, SRTT and RTO, CR-Mode (5.2, 5.3)
 eigrp/transport.rb  EIGRP::Transport: neighbor discovery, the INIT
@@ -124,6 +126,9 @@ eigrp/runtime/      clock.rb and scheduler.rb, copied from bfd4r (from
                     isis): protocol time, real or manual
 test/unit/          the unit tier: one test file per source file
 test/unit/docs/     tests that hold docs/ to the code
+test/functional/    the functional tier, one process on a manual clock:
+                    faults_test.rb, each Fault sent to our Router under
+                    each policy
 test/interop/       root, FRR natively in network namespaces: lab.rb,
                     speaker.rb (our Transport on a raw socket) and the
                     wire check, frr_test.rb; pair.rb, two namespaces
@@ -305,6 +310,12 @@ bundle exec ruby test/run_unit.rb
 bundle exec ruby --enable-frozen-string-literal test/run_unit.rb
 ```
 
+The functional tier needs neither root nor a network:
+
+```sh
+bundle exec ruby test/run_functional.rb
+```
+
 `test/unit/tcpdump_test.rb` writes our packets to a pcap and holds
 tcpdump's reading of them to ours. It omits where tcpdump is not
 installed, unless `EIGRP4R_REQUIRE_TCPDUMP` is set; CI sets it.
@@ -432,7 +443,7 @@ put RIP first.
 | 2. `Neighbor` and `Transport` on a manual clock | Built (#2); the wire check against FRR's `eigrpd` with it (#3) |
 | 3. `Dual`, `Metric` and `Router` | Built (#4, `docs/dual.md`) |
 | 4. `eigrp4rd`, `eigrp4r-cli`, capture; the wire and mixed-vendor checks with FRR | In five topics. 4a, `eigrp4rd` and `eigrp4r-cli` with the file, the raw sockets, the loop, the API and its events (`docs/eigrp4rd.md`): built (#8). 4b, the routes in the kernel with protocol 192 (`docs/eigrp4rd.md`, "The kernel"): built (#9). 4c, `config.*` and SIGHUP (`docs/eigrp4rd.md`, "Its configuration while it runs"): built (#10). 4d, `eigrp4r capture` and `to_capture` on the packet and every TLV (`docs/capture.md`): built (#11). 4e, the wire and mixed-vendor gates with `eigrp4rd` against FRR 10.5.1 and 10.7.1, and FRR's readings (`docs/interop.md`): this pull request. FRR never goes Active, so the mixed-vendor gate checks `eigrp4rd` querying FRR only; FRR querying waits for an FRR release that goes Active (the owner, 2026-12-14) |
-| 5. `Fault`, `Behaviour`, the functional tier | Not started |
+| 5. `Fault`, `Behaviour`, the functional tier | In three topics. 5a, `EIGRP::Fault`, one crafted packet per finding, and the functional tier with each sent to our `Router` (`docs/faults.md`): this pull request. Then 5b the eight behaviours of `docs/design/eigrp.md`, and 5c the property test on random topologies |
 | 6. `eigrp4r-sim` and the fault matrix | Not started |
 | 7. Authentication, confirmed on the wire against FRR | Not started |
 | 8, 9. routescope's integration, views and labs | After `develop-eigrp` is merged into `master` |
