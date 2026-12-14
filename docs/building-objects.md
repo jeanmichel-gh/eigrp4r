@@ -96,6 +96,19 @@ EIGRP::TLV::Parameter.new(length: 99).encode.unpack('nn')   # => [1, 99]
 Only what cannot be represented at all is refused, such as an AS over
 65,535, since sending another value in its place would be silent.
 
+So a length the codec works out must fit its field, or `encode` raises.
+A length given is sent as given:
+
+```ruby
+big = EIGRP::TLV.new(type: 0x0999, value: "\x00".b * 65_532)
+(big.encode rescue $!.message[/\A\w+ would be \d+/])   # => "Length would be 65536"
+EIGRP::TLV.new(type: 0x0999, value: "\x00".b * 65_532, length: 3).encode.unpack1('@2n')   # => 3
+```
+
+The same holds for Auth Length, TID Length, Community Length, a
+Sequence TLV's Address Length and the multiprotocol Offset, which
+counts 16-bit words: odd extended octets have no Offset to work out.
+
 ## Keep what you cannot read
 
 A TLV of a type no class reads is kept, and goes out the same: RFC

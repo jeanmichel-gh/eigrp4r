@@ -143,6 +143,10 @@ docs/               building-objects.md, transport.md, interop.md
   - A constructor may refuse only what it cannot represent at all, such
     as an AS over 65,535, since the alternative is silently sending
     another value.
+  - A length the codec works out must fit its field, or it raises.
+    An explicit `length:` is sent as given (as ldp4r; `Codec.computed`).
+    So are `auth_length:`, `tid_length:`, `community_length:` and
+    `offset:`.
 - **Keep what you cannot read, and write it back.** A packet read from
   the wire keeps its checksum as it came, a TLV no class reads, or whose
   value does not fit its class, as `TLV::Unknown`, and the octets after

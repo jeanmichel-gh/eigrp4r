@@ -141,4 +141,23 @@ class Route_Test < Test::Unit::TestCase
     assert_equal 'IP Internal routes TLV (0x0102), length: 29, prefix: 192.0.2.1/32, nexthop: 0.0.0.0, delay 2560, bandwidth 25600, mtu 1, hop 0, reliability 255, load 1',
                  TLV.new(hex(FRR)).to_s
   end
+
+  # Worked out, a route TLV's Length, the Community Length and the
+  # multiprotocol Offset must fit, or encode raises; given, they go as
+  # given. An Offset counts 16-bit words, so odd extended octets have
+  # none to work out.
+  def test_lengths_worked_out_must_fit
+    prefixes = Array.new(13_200) { |i| "10.#{i / 256}.#{i % 256}.1/32" }
+    assert_raise_message(/Length would be/) { TLV::Ipv4Internal.new(prefix: prefixes).encode }
+    assert_raise_message(/Community Length would be/) do
+      TLV::Ipv4Community.new(destination: '10.0.0.0', communities: Array.new(8192) { { type: 1, value: 0 } }).encode
+    end
+    mp = { type: :mp_internal, prefix: '10.1.0.0/16' }
+    assert_raise_message(/Offset would be 256/) { TLV.new(mp.merge(extended: "\x00".b * 512)).encode }
+    assert_raise_message(/odd/) { TLV.new(mp.merge(extended: "\x00".b * 3)).encode }
+    assert_equal 5, TLV.new(mp.merge(extended: "\x00".b * 3, offset: 5)).to_hash[:offset]
+    most = TLV.new(mp.merge(extended: "\xab".b * 510))
+    assert_equal 255, most.offset
+    assert_equal "\xab".b * 510, TLV.new(most.encode).extended, 'read back whole'
+  end
 end

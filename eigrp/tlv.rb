@@ -120,9 +120,10 @@ module EIGRP
         TYPES.fetch(self.class::NAME)
       end
 
-      # The Length field as it goes out: as given, else 4 and the value.
+      # The Length field as it goes out: as given, else 4 and the value,
+      # which must fit its 16 bits.
       def length
-        @length || 4 + value.bytesize
+        @length || Codec.computed('Length', 4 + value.bytesize, 16)
       end
 
       def encode

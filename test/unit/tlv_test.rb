@@ -85,4 +85,14 @@ class TLV_Test < Test::Unit::TestCase
     assert_raise(ArgumentError) { TLV::Parameter.new(colour: 1) }
     assert_raise(ArgumentError) { TLV.new(type: :no_such) }
   end
+
+  # A Length the codec works out must fit its 16 bits, or encode raises;
+  # one given is sent as given (ldp4r's rule).
+  def test_a_length_worked_out_must_fit
+    assert_equal 0xffff, TLV.new(type: 0x0999, value: "\x00".b * 65_531).encode.unpack1('@2n')
+    e = assert_raise(ArgumentError) { TLV.new(type: 0x0999, value: "\x00".b * 65_532).encode }
+    assert_match(/Length would be 65536/, e.message)
+    assert_equal 3, TLV.new(type: 0x0999, value: "\x00".b * 65_532, length: 3).encode.unpack1('@2n')
+    assert_raise(ArgumentError) { TLV::Sequence.new(addresses: Array.new(13_107) { '10.0.0.1' }).encode }
+  end
 end
