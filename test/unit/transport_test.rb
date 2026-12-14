@@ -298,8 +298,9 @@ class Transport_Test < Test::Unit::TestCase
     assert w.neighbor(:a, B).up?
   end
 
-  # docs/design/eigrp.md: after 16 tries without an acknowledgment the
-  # neighbor is reset; each try's RTO is 5 s at most, so 80 s.
+  # A packet never acknowledged goes 16 times in all, the first send
+  # included (one send and 15 retransmissions); with the RTO at its 5 s
+  # cap the last goes at 75 s and the neighbor is reset at 80 s.
   def test_sixteen_tries_then_reset
     w = lan(:a, :b)
     w.lose(1000) { |hop| hop.from == :b && hop.packet.ack != 0 }

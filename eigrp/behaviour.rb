@@ -44,7 +44,8 @@ module EIGRP
     SCRIPTS = {
       silent: ['stops sending', 'the neighbor goes at hold time, DUAL is told', '5.3.1'],
       no_ack: ['never acknowledges',
-               '16 tries, each RTO at most 5 s, so up to 80 s, then a reset', '5.2'],
+               '16 transmissions in all, the first send included (one send and 15 retransmissions), ' \
+               'each RTO at most 5 s: the last at 75 s, the reset at 80 s', '5.2'],
       no_reply: ['acknowledges a QUERY and never replies',
                  'the acknowledgment clears nothing; SIA-QUERY at half the SIA time, then stuck in active', '4.4.1'],
       sia_reply: ['answers every SIA-QUERY with SIA-REPLY and never with REPLY',
