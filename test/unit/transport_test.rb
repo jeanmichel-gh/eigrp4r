@@ -452,4 +452,17 @@ class Transport_Test < Test::Unit::TestCase
     assert_equal [first, second], w.hops.select { _1.from == :a && _1.packet.opcode == :update }.map { _1.packet.sequence }
     assert_empty w.neighbor(:a, B).queue
   end
+
+  # For DUAL's stuck neighbor (4.4.1, option (b)): reset takes it down
+  # with the reason given, and its next HELLO finds it again.
+  def test_reset
+    w = pair
+    nb = w.neighbor(:a, B)
+    assert_equal :up, nb.state
+    w[:a].reset(nb, :stuck_in_active)
+    assert_equal [:stuck_in_active], w.events(:a, Transport::NeighborDown).map(&:reason)
+    assert_nil w.neighbor(:a, B)
+    w.run(10)
+    assert_equal :up, w.neighbor(:a, B).state
+  end
 end

@@ -27,7 +27,9 @@ it `test/support/wire.rb` and a `ManualClock`.
 
 The layer above sends with `send_to(neighbor, packet)` and
 `multicast(interface, packet)`. Both return the sequence number given to
-the packet.
+the packet. `reset(neighbor, reason)` takes a neighbor down as the hold
+time would, with the reason given: `EIGRP::Router` passes
+`:stuck_in_active` for a neighbor stuck in Active (`docs/dual.md`).
 
 ## Settings
 
