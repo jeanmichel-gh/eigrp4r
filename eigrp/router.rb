@@ -66,9 +66,10 @@ module EIGRP
       @transport.receive(octets, **meta)
     end
 
-    # A connected network to advertise, on +interface+.
-    def network(prefix, interface)
-      @dual.connect(prefix, interface)
+    # A connected network to advertise, on +interface+; nil takes it
+    # away. +metric+, a Metric, is advertised in place of the link's.
+    def network(prefix, interface, metric: nil)
+      @dual.connect(prefix, interface, metric: metric)
     end
 
     private

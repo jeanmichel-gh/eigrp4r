@@ -29,7 +29,7 @@ module EIGRP
   # Router, and its script changes what it sends: the packets its
   # Transport puts on the wire, or the replies its DUAL makes. It answers
   # the calls a Router does, so whatever runs Routers (the tests' Wire,
-  # later eigrp4r-sim) runs it the same.
+  # eigrp4r-sim) runs it the same.
   #
   #   b = Behaviour.new(:no_reply, scheduler:, as: 100, interfaces: { 'e0' => { address: '10.0.1.2' } },
   #                     output: ->(event) { ... })
@@ -38,6 +38,13 @@ module EIGRP
   # Scripts that act once the neighbor is up (silent, no_ack, flap,
   # reorder) count +after+ seconds from its first neighbor up. Each act
   # is an Acted event, beside the Router's own.
+  #
+  # With no name it is a correct Router until #behave starts a script,
+  # and #unscript ends one: eigrp4r-sim's POST /api/behave and /api/stop.
+  #
+  #   b = Behaviour.new(nil, scheduler:, as: 100, interfaces: ..., output: ...).start
+  #   b.behave(:silent, after: 0)
+  #   b.unscript   # => :silent
   class Behaviour < Router
     # name: [what the neighbor does, what RFC 7868 expects of us, the
     # section]
@@ -67,7 +74,7 @@ module EIGRP
 
     attr_reader :name
 
-    # name      one of SCRIPTS
+    # name      one of SCRIPTS, or nil for none yet
     # after     seconds from the first neighbor up to the script's first
     #           act: silent, no_ack, flap, reorder
     # period    flap: seconds between taking the route away and giving
@@ -79,8 +86,7 @@ module EIGRP
     # Everything else is the Router's; k_mismatch takes OTHER_K unless
     # k is given.
     def initialize(name, scheduler:, after: 1.0, period: 3.0, hold: 5.0, prefix: nil, **router_options)
-      raise ArgumentError, "unknown behaviour #{name.inspect}, one of #{SCRIPTS.keys.join(', ')}" unless SCRIPTS.key?(name)
-
+      Behaviour.check(name) if name
       @name = name
       @scheduler = scheduler
       @after = after
@@ -88,24 +94,74 @@ module EIGRP
       @hold = hold
       @prefix = prefix
       @networks = {}
+      @metrics = {}
+      @withdrawn = nil # flap: the prefix it has taken away
+      @timer = nil # the act to come, or flap's next turn
       @up_at = nil
       @acting = false
       @late = {} # reorder: the last sequenced packet sent to each neighbor
+      @own_k = router_options.fetch(:k, TLV::Parameter::DEFAULT_K)
       router_options[:k] ||= OTHER_K if name == :k_mismatch
       super(scheduler: scheduler, **router_options)
     end
 
-    def description = SCRIPTS[@name][0]
-    def expect = SCRIPTS[@name][1]
-    def rfc = "RFC 7868 #{SCRIPTS[@name][2]}"
+    def self.check(name)
+      raise ArgumentError, "unknown behaviour #{name.inspect}, one of #{SCRIPTS.keys.join(', ')}" unless SCRIPTS.key?(name)
+    end
+
+    def description = @name && SCRIPTS[@name][0]
+    def expect = @name && SCRIPTS[@name][1]
+    def rfc = @name && "RFC 7868 #{SCRIPTS[@name][2]}"
+
+    # Starts +name+ on a neighbor running with none. One that acts once
+    # the neighbor is up acts +after+ seconds from now when it is up
+    # already. skip_init acts only from the start, so it is refused here.
+    def behave(name, after: @after, period: @period, prefix: @prefix)
+      raise ArgumentError, "#{@name} is running; end it first" if @name
+
+      Behaviour.check(name)
+      raise ArgumentError, 'skip_init acts only from the start: start the neighbor with it' if name == :skip_init
+
+      @name = name
+      @after = after
+      @period = period
+      @prefix = prefix
+      @transport.k = OTHER_K if name == :k_mismatch
+      arm if @up_at
+      self
+    end
+
+    # Ends the script, and answers its name, or nil when none ran. The
+    # neighbor is a correct Router again: its own K-values, and a route
+    # flap had taken away given back.
+    def unscript
+      name = @name
+      return nil unless name
+
+      @timer&.cancel
+      @timer = nil
+      @transport.k = @own_k if name == :k_mismatch
+      @dual.connect(@withdrawn, @networks.fetch(@withdrawn), metric: @metrics[@withdrawn]) if @withdrawn
+      @withdrawn = nil
+      @late.clear
+      @acting = false
+      @name = nil
+      name
+    end
 
     def start
       @started_at = @scheduler.now
       super
     end
 
-    def network(prefix, interface)
-      @networks[prefix] = interface
+    def network(prefix, interface, metric: nil)
+      if interface
+        @networks[prefix] = interface
+        @metrics[prefix] = metric
+      else
+        @networks.delete(prefix)
+        @metrics.delete(prefix)
+      end
       super
     end
 
@@ -156,9 +212,13 @@ module EIGRP
 
     def first_up
       @up_at = @scheduler.now
+      arm
+    end
+
+    def arm
       return unless %i[silent no_ack flap reorder].include?(@name)
 
-      @scheduler.after(@after) do
+      @timer = @scheduler.after(@after) do
         @acting = true
         act(description)
         flap(false) if @name == :flap
@@ -210,9 +270,10 @@ module EIGRP
       prefix = @prefix || @networks.keys.first
       return unless prefix
 
-      @dual.connect(prefix, present ? @networks.fetch(prefix) : nil)
+      @dual.connect(prefix, present ? @networks.fetch(prefix) : nil, metric: @metrics[prefix])
+      @withdrawn = present ? nil : prefix
       act("#{present ? 'gives back' : 'withdraws'} #{prefix}")
-      @scheduler.after(@period) { flap(!present) }
+      @timer = @scheduler.after(@period) { flap(!present) }
     end
   end
 end

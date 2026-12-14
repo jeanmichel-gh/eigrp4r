@@ -110,6 +110,30 @@ class Transport_Test < Test::Unit::TestCase
     assert_equal 1, h.t.neighbor('eth0', C).init_sequence
   end
 
+  # eigrp4r-sim's faults go under numbers taken off the counter; the
+  # next packet goes past them.
+  def test_reserve_takes_numbers_off_the_counter
+    h = Hand.new
+    h.hello
+    assert_equal 1, h.neighbor.init_sequence
+    assert_equal 2, h.t.reserve(3)
+    h.hello(C)
+    assert_equal 5, h.t.neighbor('eth0', C).init_sequence
+  end
+
+  # eigrp4r-sim's k_mismatch, switched on: our HELLOs carry the new
+  # K-values, and a neighbor's are checked against them.
+  def test_k_changed_while_running
+    h = Hand.new
+    h.t.start
+    h.t.k = [1, 1, 1, 0, 0, 0]
+    h.scheduler.advance(5)
+    assert_equal [1, 1, 1, 0, 0, 0], h.sends.last.packet.tlv(:parameter).k
+    h.clear
+    h.hello
+    assert_equal [:k_value_mismatch], h.events(Transport::Discard).flat_map(&:findings).map(&:name)
+  end
+
   # --- the INIT exchange, Figure 9 ---------------------------------------
 
   def test_two_routers_come_up

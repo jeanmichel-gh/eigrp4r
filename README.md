@@ -35,4 +35,7 @@ far:
 - `EIGRP::Fault`: one crafted packet for each receive rule, each sent to
   our router under each receive policy; `EIGRP::Behaviour`, eight
   neighbors that misbehave over time, each run beside it
-  (`docs/faults.md`).
+  (`docs/faults.md`);
+- `eigrp4r-sim`: an EIGRP neighbor driven over HTTP, which advertises
+  routes with any vector, sends any packet or fault, and runs a
+  behaviour (`docs/sim.md`).

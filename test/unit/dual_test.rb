@@ -336,6 +336,19 @@ class Dual_Test < Test::Unit::TestCase
     assert_empty sends(events, :query)
   end
 
+  # eigrp4r-sim's routes: a connected network advertised with a vector
+  # given, kept when its link's cost changes.
+  def test_a_connected_network_with_a_metric_given
+    far = Metric.link(delay: 500)
+    events = watch { @dual.connect(N, 'e0', metric: far) }
+    assert_equal [far.to_tlv.slice(:delay)], sends(events, :update).flat_map(&:routes).map { _1.slice(:delay) }.uniq
+    events = watch { @dual.link('e0', Metric.link(delay: 20)) }
+    assert_empty sends(events, :update), 'the vector stays the one given'
+    assert_equal far, d.paths[:connected].computed
+    @dual.connect(N, 'e0')
+    assert_equal Metric.link(delay: 20).delay, d.paths[:connected].computed.delay, 'without one, the link again'
+  end
+
   def test_5_query_from_the_successor_while_active
     go_active_ourselves
     events = watch { got(:query, X, route(7000)) }

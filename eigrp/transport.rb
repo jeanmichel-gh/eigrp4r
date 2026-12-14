@@ -119,6 +119,21 @@ module EIGRP
       self
     end
 
+    # The K-values of our HELLOs from the next one on, and those a
+    # neighbor's HELLO is checked against: eigrp4r-sim's k_mismatch,
+    # switched on while the neighbor runs.
+    attr_writer :k
+
+    # Takes +count+ sequence numbers off the one counter, as if packets
+    # had gone under them, and answers the first. eigrp4r-sim sends a
+    # fault's packets under them, outside every queue, so no packet of
+    # ours reuses one.
+    def reserve(count)
+      first = next_sequence
+      (count - 1).times { next_sequence }
+      first
+    end
+
     # The neighbors, pending and up, in the order they were found.
     def neighbors
       @neighbors.values
