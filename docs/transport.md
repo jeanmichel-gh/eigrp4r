@@ -82,7 +82,9 @@ no sample (Karn's rule).
   acknowledge it, holds only if B stays out of CR-Mode. No erratum
   covers it (`specs/errata/rfc7868.json` in routescope, read
   2026-12-14). So a listed neighbor stays out of CR-Mode and an
-  unlisted one enters it. A packet with the CR-Flag from a neighbor we
+  unlisted one enters it. Figure 8 then has A send 100 again to B by
+  unicast, and 101 by unicast once B acknowledges 100: C and D go on
+  taking multicast UPDATEs while B catches up in order. A packet with the CR-Flag from a neighbor we
   are not in CR-Mode for is `not_in_cr_mode`: dropped and not
   acknowledged (5.2).
 - **Every neighbor behind.** When every up neighbor on an interface
