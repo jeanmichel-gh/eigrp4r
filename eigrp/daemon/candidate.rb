@@ -72,9 +72,12 @@ module EIGRP
       end
 
       # The running file, or the candidate: YAML, or set lines.
-      def configuration(p = {})
+      # With +redact+, an interface's authentication key is REDACTED: the
+      # answer to a client that may not change the configuration (Api).
+      def configuration(p = {}, redact: false)
         p = params(p, %w[format candidate])
         tree = p['candidate'] == true ? @candidate : @running
+        tree = SetLines.redact(tree) if redact
         p['format'].to_s == 'set' ? SetLines.to_set(tree).map { "#{_1}\n" }.join : SetLines.to_yaml(tree)
       end
 
@@ -83,9 +86,10 @@ module EIGRP
         !SetLines.compare(@running, @candidate).empty?
       end
 
-      def compare(p = {})
+      def compare(p = {}, redact: false)
         params(p, [])
-        SetLines.compare(@running, @candidate)
+        lines = SetLines.compare(@running, @candidate)
+        redact ? SetLines.redact_lines(lines) : lines
       end
 
       # The candidate, from lines.
@@ -126,7 +130,7 @@ module EIGRP
         record(changes, p['comment'])
         @core.events.publish(:config, "commit#{" (#{p['comment']})" if p['comment']}: #{changes.size} " \
                                       "change#{'s' unless changes.size == 1}",
-                             data: { changes: changes, comment: p['comment'], warnings: warnings })
+                             data: { changes: SetLines.redact_lines(changes), comment: p['comment'], warnings: warnings })
         [answer(true, [], warnings, changes), sends]
       end
 

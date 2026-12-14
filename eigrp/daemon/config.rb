@@ -167,7 +167,8 @@ module EIGRP
 
       def parse_authentication(value, name)
         return nil if value.nil?
-        raise Error, "#{name} authentication is a mapping with a mode and a key, not #{value.inspect}" unless value.is_a?(Hash)
+        # The value is never echoed: it may be the key.
+        raise Error, "#{name} authentication is a mapping with a mode and a key, not a #{value.class}" unless value.is_a?(Hash)
 
         a = value.transform_keys(&:to_s)
         refuse(a.keys - AUTHENTICATION, "key of #{name} authentication")

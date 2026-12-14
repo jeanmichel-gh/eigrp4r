@@ -192,9 +192,9 @@ class Candidate_Test < Test::Unit::TestCase
   def test_the_running_file_in_both_forms
     commit('set interfaces e0 delay 20')
     assert_match(/^  e0:\n    address: 10.0.12.1\/24\n    delay: 20$/, @c.configuration)
-    assert_include @c.configuration('format' => 'set').lines, "set interfaces e0 delay 20\n"
+    assert_include @c.configuration({ 'format' => 'set' }).lines, "set interfaces e0 delay 20\n"
     @c.load('lines' => ['set hello_interval 4'])
-    assert_match(/^hello_interval: 4$/, @c.configuration('candidate' => true))
+    assert_match(/^hello_interval: 4$/, @c.configuration({ 'candidate' => true }))
     assert_match(/^hello_interval: 1$/, @c.configuration)
   end
 

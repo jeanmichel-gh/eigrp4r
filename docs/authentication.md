@@ -24,10 +24,12 @@ interfaces:
 with MD5, and 0 with HMAC-SHA-256. A change applies from the next
 packet on, through `config.*` or SIGHUP; a neighbor whose key no longer
 checks goes at its Hold Time. `show.interfaces` gives the mode, never
-the key. `show.configuration` gives the file as written, the key
-included, as bgp4rd's does with its passwords, so a candidate can be
-edited and sent back; routescope's Config pane is to mask it, as it
-masks bgp4rd's. In eigrp4r-sim the neighbor signs and checks; a
+the key. `show.configuration` and `config.compare` give the key only to
+a caller that may change the configuration (root and eigrp4rd's own
+user, by the socket's peer credentials), so it can edit the file and
+send it back; to any other caller, and in the commit event every
+subscriber gets, the key reads `<redacted>`, and a line that changes it
+still shows. A file refused names no key. In eigrp4r-sim the neighbor signs and checks; a
 fault's octets go as the catalog builds them, unsigned.
 
 On an interface with authentication, every packet we send is signed,

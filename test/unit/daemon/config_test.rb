@@ -73,7 +73,7 @@ class Config_Test < Test::Unit::TestCase
       /key is a non-empty string/ => { 'mode' => 'md5', 'key' => '' },
       /unknown key of eth1 authentication keychain/ => { 'mode' => 'md5', 'key' => 'k', 'keychain' => 'KC' },
       /key_id is an integer from 0/ => { 'mode' => 'md5', 'key' => 'k', 'key_id' => -1 },
-      /is a mapping with a mode and a key/ => 'secret' }.each do |pattern, auth|
+      /is a mapping with a mode and a key, not a String/ => 'secret' }.each do |pattern, auth|
       error = assert_raise(EIGRP::Daemon::Config::Error) { with_auth(auth) }
       assert_match pattern, error.message
     end

@@ -75,9 +75,9 @@ One JSON object per line, each way, as bgp4rd's and ldp4rd's:
 | `show.neighbors` | `address` | address, interface, state (pending or up), hold time left, uptime, SRTT, RTO, queue, last sequence |
 | `show.interfaces` | | address, bandwidth, delay, MTU, passive, the authentication mode (never the key), hello and hold, neighbors, packets awaiting acknowledgment |
 | `show.routes` | | the next hops DUAL installs, a route that is Active with none; whether each is in the kernel, why not, and the kernel's own next hops for it |
-| `show.configuration` | `format`, `candidate` | the running file, or with `candidate` true the candidate; YAML, or set lines with `format` `set` |
+| `show.configuration` | `format`, `candidate` | the running file, or with `candidate` true the candidate; YAML, or set lines with `format` `set`. An authentication key reads `<redacted>` to a caller that may not change the configuration |
 | `config.changed` | | whether the candidate differs, a boolean |
-| `config.compare` | | what the candidate changes, as set and delete lines |
+| `config.compare` | | what the candidate changes, as set and delete lines; an authentication key reads `<redacted>` to a caller that may not change the configuration |
 | `config.replace` | `lines` | the candidate, from lines; `errors` |
 | `config.load` | `lines` | lines on top of the candidate; `errors` |
 | `config.commit` | `check`, `comment` | with `check`, what a commit would do; else does it: `ok`, `errors`, `warnings`, `changes` |
