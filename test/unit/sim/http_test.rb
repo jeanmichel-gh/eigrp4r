@@ -54,6 +54,23 @@ class Sim_Http_Test < Test::Unit::TestCase
     assert_equal [:hello], @sends.map { _1.packet.opcode }, 'its first HELLO went out at once'
   end
 
+  # api.info's shape, as eigrp4rd answers it, so routescope's contract
+  # check reads the injector too: every path, and the events' kinds and
+  # number.
+  def test_info
+    status, info = @http.handle('GET', '/api/info')
+    assert_equal [200, EIGRP::VERSION, 1], [status, info[:version], info[:api]]
+    assert_equal ['GET /api/catalog', 'GET /api/events', 'GET /api/info', 'GET /api/received', 'GET /api/sent',
+                  'GET /api/status', 'POST /api/behave', 'POST /api/fault', 'POST /api/neighbor', 'POST /api/routes',
+                  'POST /api/send', 'POST /api/stop'], info[:methods]
+    assert_equal %w[send fault neighbor behave routes stop acted finding dual overflow], info[:event_kinds]
+    assert_equal 0, info[:event_seq]
+    @http.handle('POST', '/api/neighbor', POST, '{}')
+    assert_equal @injector.events.seq, @http.handle('GET', '/api/info')[1][:event_seq]
+    assert_operator @injector.events.seq, :>, 0
+    assert_equal 405, @http.handle('POST', '/api/info', POST, '{}')[0]
+  end
+
   def test_what_is_refused
     assert_equal 403, @http.handle('POST', '/api/neighbor', {}, '{}')[0]
     assert_equal 403, @http.handle('POST', '/api/neighbor', { 'x-eigrp4r' => 'other' }, '{}')[0]
