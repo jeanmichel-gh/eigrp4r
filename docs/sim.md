@@ -56,6 +56,7 @@ refused by name.
 | `POST /api/behave` | `interface`, `name`, `after`, `period`, `prefix` | a script started on the running neighbor |
 | `POST /api/routes` | `interface`, `prefix`, `withdraw`, `delay`, `bandwidth`, `mtu`, `hop_count`, `reliability`, `load` | a route advertised, changed or withdrawn |
 | `POST /api/stop` | `interface`, `script` | the neighbor ends, with a goodbye; with `script`, only its script |
+| `GET /api/info` | | the version, the API number, every path as `GET /api/status` or `POST /api/fault`, the event kinds and the last event's number: eigrp4rd's `api.info`, in its shape |
 | `GET /api/status` | | the interfaces, each neighbor and its routes |
 | `GET /api/sent` | | counts: packets sent, faults by name, the neighbors' packets by opcode |
 | `GET /api/received` | | counts by opcode, and the last 100 packets received |
