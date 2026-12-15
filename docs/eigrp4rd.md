@@ -21,8 +21,8 @@ the gates against FRR's `eigrpd`.
 ## The file
 
 YAML. An unknown key is refused by name, and so is one a later step
-builds (`authentication`, `redistribute`, `neighbors`), with the step
-that builds it.
+builds (`redistribute`, `neighbors`), with the step that builds it.
+`authentication` goes under an interface (`docs/authentication.md`).
 
 ```yaml
 as: 100
@@ -54,6 +54,7 @@ Each interface:
 | `delay` | 10 | tens of microseconds |
 | `mtu` | 1500 | octets |
 | `passive` | false | no socket and no neighbors; its subnet is still advertised |
+| `authentication` | none | `mode`, `md5` or `hmac-sha-256`, and `key`, with `key_id`, 1 for MD5 and 0 for HMAC-SHA-256 by default: every packet sent is signed, and one received that does not check is discarded (`docs/authentication.md`). Without it, a packet that carries an authentication TLV is discarded |
 
 Each interface's subnet is advertised as connected. The addresses are
 the kernel's: `eigrp4rd` does not set them.
@@ -72,11 +73,11 @@ One JSON object per line, each way, as bgp4rd's and ldp4rd's:
 | `api.info` | | the version, the methods and the event kinds |
 | `show.topology` | `prefix` | per destination: state, origin (Figure 1's oij while Active), FD, successors, each path's RD, CD and whether it is feasible, with its vector as received (`reported`) and one hop further (`computed`), the replies awaited |
 | `show.neighbors` | `address` | address, interface, state (pending or up), hold time left, uptime, SRTT, RTO, queue, last sequence |
-| `show.interfaces` | | address, bandwidth, delay, MTU, passive, hello and hold, neighbors, packets awaiting acknowledgment |
+| `show.interfaces` | | address, bandwidth, delay, MTU, passive, the authentication mode (never the key), hello and hold, neighbors, packets awaiting acknowledgment |
 | `show.routes` | | the next hops DUAL installs, a route that is Active with none; whether each is in the kernel, why not, and the kernel's own next hops for it |
-| `show.configuration` | `format`, `candidate` | the running file, or with `candidate` true the candidate; YAML, or set lines with `format` `set` |
+| `show.configuration` | `format`, `candidate` | the running file, or with `candidate` true the candidate; YAML, or set lines with `format` `set`. An authentication key reads `<redacted>` to a caller that may not change the configuration |
 | `config.changed` | | whether the candidate differs, a boolean |
-| `config.compare` | | what the candidate changes, as set and delete lines |
+| `config.compare` | | what the candidate changes, as set and delete lines; an authentication key reads `<redacted>` to a caller that may not change the configuration |
 | `config.replace` | `lines` | the candidate, from lines; `errors` |
 | `config.load` | `lines` | lines on top of the candidate; `errors` |
 | `config.commit` | `check`, `comment` | with `check`, what a commit would do; else does it: `ok`, `errors`, `warnings`, `changes` |

@@ -136,7 +136,7 @@ module EIGRP
         @config.interfaces.map do |name, i|
           nbs = @router.neighbors.select { _1.interface == name }
           { name: name, address: "#{i[:address]}/#{i[:length]}", bandwidth: i[:bandwidth], delay: i[:delay],
-            mtu: i[:mtu], passive: i[:passive],
+            mtu: i[:mtu], passive: i[:passive], authentication: i[:authentication]&.mode,
             hello_interval: i[:passive] ? nil : @config.hello_interval, hold_time: i[:passive] ? nil : @config.hold_time,
             neighbors: nbs.map(&:address), pending_packets: nbs.sum { _1.queue.size } }
         end
@@ -187,6 +187,7 @@ module EIGRP
         end
         @router.dual.sia_time = config.sia_time
         config.interfaces.each do |name, i|
+          @router.transport.authenticate(name, i[:authentication]) unless i[:passive] || old.interfaces[name][:authentication] == i[:authentication]
           link = i.slice(:bandwidth, :delay, :mtu)
           @router.dual.link(name, Metric.link(**link)) unless old.interfaces[name].slice(:bandwidth, :delay, :mtu) == link
         end

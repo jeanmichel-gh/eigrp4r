@@ -115,8 +115,6 @@ Each act is an `EIGRP::Behaviour::Acted` event, beside the Router's own.
   neighbor down; a recorded packet is delivered, and its route
   installed. The routes of a pending neighbor's UPDATE are installed
   only once it is up (5.3.6).
-  `auth_mismatch` is not sent there: `Transport` checks no
-  authentication until step 7.
   `eigrp4r-sim` sends each entry on the wire (`docs/sim.md`, "Faults"),
   and `docs/fault-matrix.md` shows what eigrp4rd does with each, and
   with each behaviour;

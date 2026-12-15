@@ -193,3 +193,4 @@ Seen with FRR 10.5.1 (Ubuntu 26.04's package), 2026-12-14:
 The fixtures of step 1 (`test/fixtures/`, FRR 10.7.1 in Docker) record
 more: a multicast UPDATE with a non-zero acknowledgment, UPDATEs left
 unsigned under HMAC-SHA-256, and no adjacency under MD5.
+`docs/authentication.md` says why, and what FRR does with ours.

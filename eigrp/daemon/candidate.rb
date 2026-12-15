@@ -37,7 +37,9 @@ module EIGRP
     # - live: a link's bandwidth, delay and MTU (DUAL's link cost change),
     #   the HELLO interval and Hold Time (from the next HELLO on), the
     #   active time (from the next destination to go Active), and the
-    #   kernel metric (each route added at it, then deleted at the old);
+    #   kernel metric (each route added at it, then deleted at the old),
+    #   and an interface's authentication (from the next packet on: a
+    #   neighbor whose key no longer checks goes at its Hold Time);
     # - reset: the AS, the K-values and max_paths. Every neighbor is
     #   reset with a goodbye, and our routes are out of the kernel until
     #   they are learned again. A check says so before;
@@ -70,9 +72,12 @@ module EIGRP
       end
 
       # The running file, or the candidate: YAML, or set lines.
-      def configuration(p = {})
+      # With +redact+, an interface's authentication key is REDACTED: the
+      # answer to a client that may not change the configuration (Api).
+      def configuration(p = {}, redact: false)
         p = params(p, %w[format candidate])
         tree = p['candidate'] == true ? @candidate : @running
+        tree = SetLines.redact(tree) if redact
         p['format'].to_s == 'set' ? SetLines.to_set(tree).map { "#{_1}\n" }.join : SetLines.to_yaml(tree)
       end
 
@@ -81,9 +86,10 @@ module EIGRP
         !SetLines.compare(@running, @candidate).empty?
       end
 
-      def compare(p = {})
+      def compare(p = {}, redact: false)
         params(p, [])
-        SetLines.compare(@running, @candidate)
+        lines = SetLines.compare(@running, @candidate)
+        redact ? SetLines.redact_lines(lines) : lines
       end
 
       # The candidate, from lines.
@@ -124,7 +130,7 @@ module EIGRP
         record(changes, p['comment'])
         @core.events.publish(:config, "commit#{" (#{p['comment']})" if p['comment']}: #{changes.size} " \
                                       "change#{'s' unless changes.size == 1}",
-                             data: { changes: changes, comment: p['comment'], warnings: warnings })
+                             data: { changes: SetLines.redact_lines(changes), comment: p['comment'], warnings: warnings })
         [answer(true, [], warnings, changes), sends]
       end
 

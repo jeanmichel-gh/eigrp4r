@@ -41,4 +41,7 @@ far:
   behaviour (`docs/sim.md`);
 - the fault matrix: what `eigrp4rd` does with every fault and behaviour
   from `eigrp4r-sim`, against what RFC 7868 expects
-  (`docs/fault-matrix.md`).
+  (`docs/fault-matrix.md`);
+- authentication, MD5 and HMAC-SHA-256 per interface, with FRR's
+  digests: we check what FRR signs and sign as FRR does
+  (`docs/authentication.md`).

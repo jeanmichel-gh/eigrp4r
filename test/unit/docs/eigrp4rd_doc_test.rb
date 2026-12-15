@@ -54,7 +54,7 @@ class Eigrp4rdDoc_Test < Test::Unit::TestCase
     interface.each do |key, default|
       next if default.strip == 'needed'
 
-      assert_equal i[key.to_sym].to_s, default.strip, key
+      assert_equal i[key.to_sym].to_s, default.strip == 'none' ? '' : default.strip, key
     end
   end
 

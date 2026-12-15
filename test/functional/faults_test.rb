@@ -35,9 +35,7 @@ class Faults_Test < Test::Unit::TestCase
   PEER = '10.0.1.2'
 
   # The entries our receiver cannot be set up to meet yet, and why.
-  NOT_REACHED = {
-    auth_mismatch: 'Transport checks no authentication until step 7'
-  }.freeze
+  NOT_REACHED = {}.freeze
 
   # Our Router on e0, and the events it emits.
   def receiver(policy)

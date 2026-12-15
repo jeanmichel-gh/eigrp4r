@@ -62,6 +62,43 @@ module EIGRP
 
       def to_yaml(tree) = YAML.dump(stringify(tree))
 
+      # What a secret's value is shown as to a client that may not change
+      # the configuration.
+      REDACTED = '<redacted>'
+
+      # Whether a path's value is a secret: an interface's authentication
+      # key.
+      def secret?(path)
+        path.size == 4 && path[0] == 'interfaces' && path[2] == 'authentication' && path[3] == 'key'
+      end
+
+      # +tree+ with every secret's value REDACTED; +tree+ is not touched.
+      def redact(tree)
+        tree = deep_copy(tree)
+        interfaces = tree['interfaces']
+        return tree unless interfaces.is_a?(Hash)
+
+        interfaces.each_value do |i|
+          auth = i.is_a?(Hash) && i['authentication']
+          auth['key'] = REDACTED if auth.is_a?(Hash) && auth.key?('key')
+        end
+        tree
+      end
+
+      # Set lines with every secret's value REDACTED: a line that sets one
+      # still says it is set, or changed.
+      def redact_lines(lines)
+        lines.map do |line|
+          tokens = split(line, 0)
+          next line unless tokens.first == 'set' && tokens.size >= 3
+
+          path = tokens[1..-2]
+          next line unless secret?(path.map { _1.is_a?(Array) ? _1[1] : _1 })
+
+          (['set'] + path.map { _1.is_a?(Array) ? token(_1[1]) : _1 } + [REDACTED]).join(' ')
+        end
+      end
+
       def from_set(lines) = apply({}, lines)
 
       # +lines+ on top of +tree+; +tree+ is not touched.

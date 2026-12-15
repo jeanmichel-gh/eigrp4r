@@ -74,7 +74,8 @@ module EIGRP
       def router_options(name)
         i = interfaces.fetch(name)
         @daemon.router_options.except(:passive, :max_paths)
-               .merge(interfaces: { name => i.slice(:address, :bandwidth, :delay, :mtu) })
+               .merge(interfaces: { name => i.slice(:address, :bandwidth, :delay, :mtu) },
+                      auth: @daemon.auth.slice(name))
       end
 
       def to_hash = @daemon.to_hash.except(:socket, :max_paths, :kernel_metric).merge(api: @api)

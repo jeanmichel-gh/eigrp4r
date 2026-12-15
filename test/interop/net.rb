@@ -41,7 +41,9 @@ require_relative 'lab'
 # Link n is 10.0.n.0/24, its first node .1 and its second .2, on
 # interfaces named to-PEER. Node i's loopback is 192.0.2.i/32 on dummy0,
 # which it advertises. Every interface sends a HELLO each second, with a
-# Hold Time of 3 s, on both kinds of router.
+# Hold Time of 3 s, on both kinds of router. With +auth+, { mode:,
+# keys: { node => key } }, a node with a key authenticates every link in
+# that mode: eigrp4rd's interfaces, and FRR's through a key chain.
 class Net
   ROOT = File.expand_path('../..', __dir__)
   EXE = File.join(ROOT, 'exe')
@@ -65,8 +67,9 @@ class Net
   # +kinds+: node => :eigrp4rd or :frr. +links+: [x, y, options], with
   # options bandwidth (kb/s) and delay (tens of microseconds), the same
   # on both ends.
-  def initialize(name, kinds, links, image: IMAGE)
+  def initialize(name, kinds, links, image: IMAGE, auth: nil)
     @name = name
+    @auth = auth
     @image = image
     @dir = Dir.mktmpdir("eigrp4r-#{name}")
     FileUtils.chmod(0o777, @dir)
@@ -224,8 +227,11 @@ class Net
   end
 
   def start_eigrp4rd(node)
+    key = @auth && @auth[:keys][node.name]
     interfaces = node.interfaces.values.to_h do |i|
-      [i.name, { 'address' => "#{i.address}/24", 'bandwidth' => i.bandwidth, 'delay' => i.delay }]
+      settings = { 'address' => "#{i.address}/24", 'bandwidth' => i.bandwidth, 'delay' => i.delay }
+      settings['authentication'] = { 'mode' => @auth[:mode], 'key' => key } if key
+      [i.name, settings]
     end
     interfaces['dummy0'] = { 'address' => "#{node.loopback}/32", 'passive' => true }
     path = File.join(@dir, "#{node.name}.yml")
@@ -290,6 +296,13 @@ class Net
     lines += links.flat_map do |i|
       ["interface #{i.name}", "eigrp bandwidth #{i.bandwidth}", "delay #{i.delay}",
        'ip hello-interval eigrp 1', 'ip hold-time eigrp 3', 'exit']
+    end
+    if (key = @auth && @auth[:keys][node.name])
+      lines += ['key chain eigrp4r', 'key 1', "key-string #{key}", 'exit', 'exit']
+      lines += links.flat_map do |i|
+        ["interface #{i.name}", "ip authentication mode eigrp #{AS} #{@auth[:mode]}",
+         "ip authentication key-chain eigrp #{AS} eigrp4r", 'exit']
+      end
     end
     lines += ["router eigrp #{AS}", *links.map { "no passive-interface #{_1.name}" }, 'exit']
     out, = Open3.capture2e(*vtysh(node), '-c', 'configure terminal', *lines.flat_map { ['-c', _1] })

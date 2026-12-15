@@ -37,7 +37,7 @@ action: the matrix records what it does.
 | `unknown_vrid` | a HELLO for virtual router 0x8000, the Unicast Service Family | discard (6.5) | went down: hold_time_expired; finding: unknown_vrid |
 | `as_mismatch` | a HELLO for another autonomous system | ignore (6.5) | went down: hold_time_expired; finding: as_mismatch |
 | `bad_tlv_length` | an UPDATE whose last TLV, of Length 40, ends after 4 of its octets | discard (6.6) | route not taken; not acknowledged; finding: bad_tlv_length |
-| `auth_mismatch` | an UPDATE with an MD5 authentication TLV, to a receiver that uses none | discard (6.7.2) | **route taken; acknowledged; no finding** (eigrp4rd checks no authentication until step 7) |
+| `auth_mismatch` | an UPDATE with an MD5 authentication TLV, to a receiver that uses none | discard (6.7.2) | route not taken; not acknowledged; finding: auth_mismatch |
 | `source_not_link_local` | a HELLO from 2001:db8::2, an IPv6 address that is not link-local | discard (6.1) | not run: an IPv6 source, and eigrp4r-sim sends IPv4 only |
 | `k_value_mismatch` | a HELLO with K-values 1 1 1 0 0 0, not 1 0 1 0 0 0 | no_adjacency (5.3.2) | went down: k_value_mismatch; finding: k_value_mismatch |
 | `ack_on_multicast` | a multicast UPDATE with acknowledgment 7 | record (5.2) | route taken; acknowledged; finding: ack_on_multicast |
@@ -65,4 +65,4 @@ receiver did, read from the sim and from its log.
 | `flap` | withdraws and gives back a route | the route goes Active only when no feasible successor remains (3.2) | withdrawn and given back; Active on the withdrawal, with no feasible successor on one link |
 | `reorder` | sends sequenced packets out of order | out-of-order ones dropped and sent again by it (5.2) | late copies dropped as out of order; every route stands |
 
-Differs from the RFC: eigrp4rd on `auth_mismatch`.
+Every receiver does what the RFC expects with every entry it was sent.

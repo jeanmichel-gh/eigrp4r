@@ -38,9 +38,10 @@ module EIGRP
   #   as:            our autonomous system number; for as_mismatch
   #   vrids:         the virtual router IDs we serve; [0] when not given
   #   k:             our six K-values; for k_value_mismatch, on a HELLO
-  #   auth:          false when no authentication is in use, or
-  #                  { type: :md5 } or { type: :hmac_sha_256 }; the digest
-  #                  itself is checked in step 7, with the keys
+  #   auth:          false when no authentication is in use; an Auth,
+  #                  whose digest is checked with source; or
+  #                  { type: :md5 } or { type: :hmac_sha_256 }, the type
+  #                  alone
   #   multicast:     true when the packet came to 224.0.0.10 or FF02::A
   #   source:        the IP source address; an IPv6 HELLO's must be
   #                  link-local
@@ -136,7 +137,7 @@ module EIGRP
       add.(:unknown_vrid, format('virtual router ID 0x%04x, not one we serve', pk.vrid)) unless vrids.include?(pk.vrid)
       add.(:as_mismatch, "AS #{pk.as}, not #{as}") if as && pk.as != as
       check_tlvs(pk, add)
-      check_auth(pk, auth, add) unless auth.nil?
+      check_auth(pk, auth, add, octets, source) unless auth.nil?
       if source && pk.opcode == :hello && IPAddr.new(source).ipv6? && !IPAddr.new('fe80::/10').include?(source)
         add.(:source_not_link_local, "an IPv6 HELLO from #{source}, not a link-local address")
       end
@@ -189,12 +190,14 @@ module EIGRP
     end
 
     # 6.7.2: "Routers receiving a mismatch in authentication shall
-    # discard the packet." The type here; the digest with the keys, in
-    # step 7.
-    def check_auth(pk, auth, add)
+    # discard the packet." With an Auth, the digest too (eigrp/auth.rb).
+    def check_auth(pk, auth, add, octets, source)
       tlv = pk.tlv(:authentication)
       if auth == false
         add.(:auth_mismatch, 'an authentication TLV, and none is in use') if tlv
+      elsif auth.is_a?(Auth)
+        why = auth.check(octets, source: source)
+        add.(:auth_mismatch, why) if why
       elsif tlv.nil?
         add.(:auth_mismatch, "no authentication TLV, and #{auth[:type]} is in use")
       elsif tlv.auth_type != auth[:type]

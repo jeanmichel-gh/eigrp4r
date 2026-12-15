@@ -77,9 +77,8 @@ class Validation_Test < Test::Unit::TestCase
 
   # FRR's eigrpd 10.7.1 signs its HELLOs. With HMAC-SHA-256 it sends its
   # UPDATEs with no authentication TLV at all, which 6.7.2 has us
-  # discard: recorded here for step 7, which confirms authentication on
-  # the wire. With MD5 the two FRR routers formed no neighbor in 30 s,
-  # so that capture holds HELLOs only.
+  # discard. With MD5 the two FRR routers formed no neighbor in 30 s, so
+  # that capture holds HELLOs only. The digests: test/unit/auth_test.rb.
   def test_frrs_authenticated_packets
     { 'frr-md5' => :md5, 'frr-hmac-sha-256' => :hmac_sha_256 }.each do |file, type|
       packets = Pcap.eigrp("test/fixtures/#{file}.pcap").map { Packet.new(_1.payload) }

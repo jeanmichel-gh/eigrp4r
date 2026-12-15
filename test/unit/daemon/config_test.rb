@@ -55,6 +55,30 @@ class Config_Test < Test::Unit::TestCase
     assert_equal({ address: '10.0.1.1', bandwidth: 100_000, delay: 10, mtu: 1500 }, c.router_options[:interfaces]['eth1'])
   end
 
+  def with_auth(auth) = config(interfaces: { 'eth1' => { 'address' => '10.0.1.1/24', 'authentication' => auth } })
+
+  def test_authentication_per_interface
+    c = with_auth('mode' => 'md5', 'key' => 'secret')
+    assert_equal EIGRP::Auth.new(type: :md5, key: 'secret', key_id: 1), c.router_options[:auth]['eth1']
+    assert_equal({ mode: 'md5', key_id: 1 }, c.to_hash[:interfaces]['eth1'][:authentication], 'never the key')
+    h = with_auth('mode' => 'hmac-sha-256', 'key' => 'secret', 'key_id' => 7).router_options[:auth]['eth1']
+    assert_equal [:hmac_sha_256, 7], [h.type, h.key_id]
+    assert_equal 0, with_auth('mode' => 'hmac-sha-256', 'key' => 'k').auth['eth1'].key_id, "FRR's"
+    assert_empty config.auth
+    refute_includes with_auth('mode' => 'md5', 'key' => 'secret').auth['eth1'].inspect, 'secret'
+  end
+
+  def test_authentication_refusals
+    { /mode is md5 or hmac-sha-256, not "sha1"/ => { 'mode' => 'sha1', 'key' => 'k' },
+      /key is a non-empty string/ => { 'mode' => 'md5', 'key' => '' },
+      /unknown key of eth1 authentication keychain/ => { 'mode' => 'md5', 'key' => 'k', 'keychain' => 'KC' },
+      /key_id is an integer from 0/ => { 'mode' => 'md5', 'key' => 'k', 'key_id' => -1 },
+      /is a mapping with a mode and a key, not a String/ => 'secret' }.each do |pattern, auth|
+      error = assert_raise(EIGRP::Daemon::Config::Error) { with_auth(auth) }
+      assert_match pattern, error.message
+    end
+  end
+
   def test_to_hash_gives_the_address_as_written
     assert_equal '10.0.1.1/24', config.to_hash[:interfaces]['eth1'][:address]
   end
@@ -62,7 +86,7 @@ class Config_Test < Test::Unit::TestCase
   def test_refusals
     refused(/unknown key colour/, colour: 1)
     refused(/unknown keys colour, size/, colour: 1, size: 2)
-    refused(/authentication is not built yet \(step 7\)/, authentication: {})
+    refused(/authentication goes under an interface, not at the top/, authentication: {})
     refused(/redistribute is not built yet/, redistribute: [])
     refused(/kernel_metric is an integer from 1/, kernel_metric: 0)
     refused(/as is an integer from 1 to 65535, not 0/, as: 0)

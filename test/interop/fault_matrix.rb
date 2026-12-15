@@ -59,7 +59,7 @@ module FaultMatrix
 
   # Where eigrp4rd parts from the RFC today, and why: its cell is bold,
   # with the reason, and the test does not hold it to the RFC there.
-  KNOWN = { auth_mismatch: 'eigrp4rd checks no authentication until step 7' }.freeze
+  KNOWN = {}.freeze
 
   def render(rows, behaviours, versions:, date:, kernel:, known: {})
     lines = []

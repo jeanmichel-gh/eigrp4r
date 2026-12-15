@@ -120,6 +120,36 @@ class Api_Test < Test::Unit::TestCase
     end
   end
 
+  # An authentication key reaches no client that may not change the
+  # configuration: show.configuration in both forms, config.compare,
+  # and the commit event every subscriber gets. An allowed one reads the
+  # file as written, to edit it and send it back.
+  def test_the_key_is_shown_only_to_an_allowed_user
+    key = 'Sup3r-s3cret'
+    lines = ["set interfaces e0 authentication mode md5", "set interfaces e0 authentication key #{key}"]
+    assert_equal({ 'errors' => [] }, call('config.load', { 'lines' => lines })['result'])
+    mark = @pair.a.events.seq
+    other = ->(m, p = {}) { JSON.generate(call(m, p, uid: 4242)) }
+
+    compare = call('config.compare', {}, uid: 4242)['result']
+    assert_include compare, 'set interfaces e0 authentication key <redacted>', 'a change still shows'
+    [other.('config.compare'), other.('show.configuration', { 'candidate' => true }),
+     other.('show.configuration', { 'candidate' => true, 'format' => 'set' })].each { refute_includes _1, key }
+    assert_include call('config.compare')['result'], "set interfaces e0 authentication key #{key}"
+
+    assert_equal true, call('config.commit')['result']['ok']
+    [other.('show.configuration'), other.('show.configuration', { 'format' => 'set' }), other.('config.history')]
+      .each { refute_includes _1, key }
+    assert_include other.('show.configuration'), '<redacted>'
+    assert_include call('show.configuration')['result'], key
+    assert_include call('show.configuration', {}, uid: Process.uid)['result'], key, "eigrp4rd's own user"
+
+    commit = @pair.a.events.since(mark).find { _1.kind == :config }
+    assert_include commit.data[:changes], 'set interfaces e0 authentication key <redacted>'
+    refute_includes JSON.generate(commit.data), key
+    refute_includes JSON.generate(call('show.interfaces')), key
+  end
+
   def test_clear_neighbors
     assert_equal({ 'cleared' => ['10.0.12.2'] }, call('clear.neighbors', { 'address' => '10.0.12.2' })['result'])
     assert_empty call('show.neighbors')['result'], 'forgotten until its next HELLO'

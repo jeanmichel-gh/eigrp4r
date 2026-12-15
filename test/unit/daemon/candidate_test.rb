@@ -53,6 +53,24 @@ class Candidate_Test < Test::Unit::TestCase
   def events(kind) = @a.events.since(@mark).select { _1.kind == kind }
   def downs = events(:neighbor).select { _1.data[:state] == 'down' }
 
+  # A key given or changed is live, from the next packet on: B, with no
+  # key, goes at its Hold Time, and comes back once it has the same.
+  def test_authentication_is_live
+    lines = ['set interfaces e0 authentication mode md5', 'set interfaces e0 authentication key secret']
+    a = commit(*lines)
+    assert_equal [true, []], a.values_at(:ok, :warnings)
+    @pair.carry(4)
+    assert_equal ['hold_time_expired'], downs.map { _1.data[:reason] }
+    assert_empty @a.neighbors
+    assert_equal 'md5', @a.interfaces.first[:authentication]
+    b = @pair.b.candidate
+    assert_equal({ errors: [] }, b.load('lines' => lines))
+    _, sends = b.commit({})
+    @pair.carry(6, [], sends)
+    assert_equal ['up'], @a.neighbors.map { _1[:state] }
+    assert @pair.sent[@a].last(3).all? { _1.packet.tlvs.first.is_a?(EIGRP::TLV::Authentication) }
+  end
+
   def test_a_links_cost_is_live
     assert_equal 30_720, cd
     a = commit('set interfaces e0 delay 20')
@@ -174,9 +192,9 @@ class Candidate_Test < Test::Unit::TestCase
   def test_the_running_file_in_both_forms
     commit('set interfaces e0 delay 20')
     assert_match(/^  e0:\n    address: 10.0.12.1\/24\n    delay: 20$/, @c.configuration)
-    assert_include @c.configuration('format' => 'set').lines, "set interfaces e0 delay 20\n"
+    assert_include @c.configuration({ 'format' => 'set' }).lines, "set interfaces e0 delay 20\n"
     @c.load('lines' => ['set hello_interval 4'])
-    assert_match(/^hello_interval: 4$/, @c.configuration('candidate' => true))
+    assert_match(/^hello_interval: 4$/, @c.configuration({ 'candidate' => true }))
     assert_match(/^hello_interval: 1$/, @c.configuration)
   end
 

@@ -89,8 +89,12 @@ module EIGRP
     # output      called with each event
     # k           our six K-values
     # policy      the receive policy, one of Validation::POLICIES
+    # auth        { name => Auth } for the interfaces that authenticate:
+    #             each packet sent there is signed, and one received there
+    #             that does not check is discarded (6.7.2). On the others
+    #             a packet with an authentication TLV is discarded.
     def initialize(scheduler:, as:, interfaces:, output:, k: TLV::Parameter::DEFAULT_K, policy: :rfc, vrid: 0,
-                   **settings)
+                   auth: {}, **settings)
       unknown = settings.keys - SETTINGS.keys
       raise ArgumentError, "unknown settings #{unknown.join(', ')}" unless unknown.empty?
       raise ArgumentError, "unknown receive policy #{policy.inspect}" unless Validation::POLICIES.include?(policy)
@@ -102,6 +106,7 @@ module EIGRP
       @output = output
       @k = k
       @policy = policy
+      @auth = auth.compact.freeze
       @settings = SETTINGS.merge(settings).freeze
       @sequence = 0
       @neighbors = {}
@@ -118,6 +123,18 @@ module EIGRP
       @settings = @settings.merge(changed).freeze
       self
     end
+
+    # An interface's Auth, or nil for none, from the next packet sent or
+    # received there on. A neighbor whose key no longer checks goes at
+    # its Hold Time.
+    def authenticate(interface, auth)
+      raise ArgumentError, "unknown interface #{interface}" unless @interfaces.key?(interface)
+
+      @auth = @auth.merge(interface => auth).compact.freeze
+      self
+    end
+
+    def auth(interface) = @auth[interface]
 
     # The K-values of our HELLOs from the next one on, and those a
     # neighbor's HELLO is checked against: eigrp4r-sim's k_mismatch,
@@ -217,7 +234,8 @@ module EIGRP
       # UPDATE is a restart (5.3.3), as FRR's eigrpd sends them.
       last = nb&.last_sequence
       last = nil if nb && !nb.last_init && init?(octets)
-      findings = Validation.check(octets, as: @as, vrids: [@vrid], k: @k, multicast: multicast, source: source,
+      findings = Validation.check(octets, as: @as, vrids: [@vrid], k: @k, auth: @auth.fetch(interface, false),
+                                          multicast: multicast, source: source,
                                           last_sequence: last, last_packet: last && nb.last_packet,
                                           neighbor: nb&.state,
                                           cr_mode: nb&.cr_mode)
@@ -250,7 +268,11 @@ module EIGRP
 
     private
 
+    # A packet out of an interface that authenticates goes signed.
     def emit(event)
+      if event.is_a?(Send) && (a = @auth[event.interface])
+        event = Send.new(a.sign(event.packet, source: @interfaces.fetch(event.interface)), event.interface, event.to)
+      end
       @output.call(event)
     end
 

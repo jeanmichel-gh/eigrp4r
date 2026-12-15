@@ -71,9 +71,9 @@ module EIGRP
         },
         'show.interfaces' => ->(a, _p) { a.on_core(&:interfaces) },
         'show.routes' => ->(a, _p) { a.on_core(&:routes) },
-        'show.configuration' => ->(a, p) { a.on_core { |c| c.candidate.configuration(p) } },
+        'show.configuration' => ->(a, p, redact) { a.on_core { |c| c.candidate.configuration(p, redact: redact) } },
         'config.changed' => ->(a, p) { a.on_core { |c| c.candidate.changed?(p) } },
-        'config.compare' => ->(a, p) { a.on_core { |c| c.candidate.compare(p) } },
+        'config.compare' => ->(a, p, redact) { a.on_core { |c| c.candidate.compare(p, redact: redact) } },
         'config.replace' => ->(a, p) { a.on_core { |c| c.candidate.replace(p) } },
         'config.load' => ->(a, p) { a.on_core { |c| c.candidate.load(p) } },
         'config.commit' => ->(a, p) { a.commit(p) },
@@ -89,6 +89,10 @@ module EIGRP
       # credentials (SO_PEERCRED, unix(7)).
       PRIVILEGED = %w[clear.neighbors config.replace config.load config.commit config.discard
                       config.rollback].freeze
+      # The methods that answer the configuration take a third argument,
+      # true for a caller not in allowed_uids: an interface's
+      # authentication key is then REDACTED (SetLines.redact). A commit
+      # event carries its changes redacted, for every subscriber.
 
       class InUse < StandardError; end
 
@@ -154,7 +158,8 @@ module EIGRP
         return { id: id, error: 'events.subscribe is a stream: send it on the socket' } if name == 'events.subscribe'
         return { id: id, result: { unsubscribed: false } } if name == 'events.unsubscribe'
 
-        { id: id, result: fn.call(self, params) }
+        redact = peer_uid != :internal && !@allowed.include?(peer_uid)
+        { id: id, result: fn.arity == 3 ? fn.call(self, params, redact) : fn.call(self, params) }
       rescue ArgumentError, KeyError, Config::Error => e
         { id: id, error: e.message }
       rescue StandardError => e

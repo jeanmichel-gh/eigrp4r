@@ -98,7 +98,7 @@ class Sim_Test < Test::Unit::TestCase
 
   # Each entry, through the injector, makes the finding it is named for
   # at eigrp4rd, dropped or taken as RFC 7868 expects.
-  NOT_SENT = { source_not_link_local: 'IPv6 source', auth_mismatch: 'eigrp4rd checks no authentication until step 7' }.freeze
+  NOT_SENT = { source_not_link_local: 'IPv6 source' }.freeze
   TAKEN = %i[record].freeze
 
   def test_every_fault
