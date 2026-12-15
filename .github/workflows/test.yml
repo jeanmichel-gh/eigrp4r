@@ -50,6 +50,27 @@ jobs:
         if: always()
         run: tcpdump --version 2>&1 | head -1
 
+  # The image: the unit tier in its test stage, then the capture helper
+  # on a recorded session and each program's help in the runtime image.
+  # routescope builds eigrp4r and eigrp4r-capture from this file.
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: The unit tier in the image
+        run: docker build --target test .
+      - name: The capture helper on a recorded session
+        run: |
+          docker build -q --target capture -t eigrp4r-capture:ci .
+          docker run --rm -v "$PWD/test/fixtures:/f:ro" eigrp4r-capture:ci capture -r /f/frr-plain.pcap -c 1 > out.jsonl
+          grep -q '"capture"' out.jsonl && grep -q '"summary":"EIGRP' out.jsonl
+      - name: The programs in the runtime image
+        run: |
+          docker build -q -t eigrp4r:ci .
+          for p in eigrp4rd eigrp4r-cli eigrp4r-sim; do out=$(docker run --rm --entrypoint $p eigrp4r:ci -h); echo "${out%%$'\n'*}"; done
+
   # The interop tier: the wire check against FRR's eigrpd, natively, in
   # network namespaces (routescope protocol-conventions.md, amendment 1,
   # stage 1). Root. EIGRP4R_REQUIRE_FRR makes a run that cannot start

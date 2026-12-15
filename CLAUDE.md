@@ -170,6 +170,9 @@ test/support/       pcap.rb, which reads the fixtures and writes a pcap
 test/fixtures/      captures of FRR's eigrpd, below
 docs/               building-objects.md, transport.md, dual.md, interop.md,
                     eigrp4rd.md, authentication.md
+Dockerfile          the images routescope builds: eigrp4r (eigrp4rd,
+                    eigrp4r-cli, eigrp4r-sim), eigrp4r-capture (the capture
+                    target), and a test target that runs the unit tier
 ```
 
 ## Conventions
@@ -385,6 +388,15 @@ new path (`docs/interop.md`). CI runs it on Ubuntu's FRR natively and
 again in `quay.io/frrouting/frr:10.7.1`. FRR as the router that queries
 is not gated: no FRR release goes Active. `frr_readings.rb` measures
 that and FRR's other departures from RFC 7868; run it by hand.
+
+The image, as CI's `image` job builds it; never tag a branch's build
+`:latest` on ospflab:
+
+```sh
+docker build --target test .
+docker build --target capture -t eigrp4r-capture:SHORTSHA .
+docker build -t eigrp4r:SHORTSHA .
+```
 
 The functional and lab tiers come with the steps that need them
 (routescope `docs/design/eigrp.md`, "Tests"). A tier that cannot run
