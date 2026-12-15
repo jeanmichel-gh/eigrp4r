@@ -44,4 +44,6 @@ far:
   (`docs/fault-matrix.md`);
 - authentication, MD5 and HMAC-SHA-256 per interface, with FRR's
   digests: we check what FRR signs and sign as FRR does
-  (`docs/authentication.md`).
+  (`docs/authentication.md`);
+- the images routescope builds from the `Dockerfile`: `eigrp4r`, with
+  `eigrp4rd`, `eigrp4r-cli` and `eigrp4r-sim`, and `eigrp4r-capture`.
