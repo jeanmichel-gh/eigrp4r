@@ -1,0 +1,66 @@
+{
+  "eigrp4rd": {
+    "date": "2026-12-15",
+    "kernel": "7.0.0-43-generic",
+    "versions": "eigrp4r 0.1.0, Ruby 3.3.8",
+    "faults": {
+      "truncated": "went down: hold_time_expired; finding: truncated",
+      "bad_checksum": "went down: hold_time_expired; finding: bad_checksum",
+      "bad_version": "went down: hold_time_expired; finding: bad_version",
+      "unknown_vrid": "went down: hold_time_expired; finding: unknown_vrid",
+      "as_mismatch": "went down: hold_time_expired; finding: as_mismatch",
+      "bad_tlv_length": "route not taken; not acknowledged; finding: bad_tlv_length",
+      "auth_mismatch": "route not taken; not acknowledged; finding: auth_mismatch",
+      "source_not_link_local": "not run: an IPv6 source, and eigrp4r-sim sends IPv4 only",
+      "k_value_mismatch": "went down: k_value_mismatch; finding: k_value_mismatch",
+      "ack_on_multicast": "route taken; acknowledged; finding: ack_on_multicast",
+      "duplicate": "route taken; acknowledged again; finding: duplicate",
+      "sequence_reused": "route taken; acknowledged again; finding: sequence_reused",
+      "out_of_order": "route not taken; not acknowledged; finding: out_of_order",
+      "update_from_pending": "route not taken; acknowledged; neighbor pending; finding: update_from_pending",
+      "not_in_cr_mode": "route not taken; not acknowledged; finding: not_in_cr_mode"
+    },
+    "behaviours": {
+      "silent": "went down: hold_time_expired",
+      "no_ack": "16 QUERY transmissions, then went down: retry_limit",
+      "no_reply": "1 SIA-QUERY, then stuck in active, went down: stuck_in_active",
+      "sia_reply": "3 SIA-QUERYs, then stuck in active, went down: stuck_in_active",
+      "k_mismatch": "no adjacency; finding: k_value_mismatch",
+      "skip_init": "pending, nothing but its INIT sent to it, then up; route taken once up; finding: update_from_pending",
+      "flap": "withdrawn and given back; Active on the withdrawal, with no feasible successor on one link",
+      "reorder": "late copies dropped as out of order; every route stands"
+    }
+  },
+  "frr": {
+    "date": "2026-12-15",
+    "kernel": "7.0.0-43-generic",
+    "versions": "quay.io/frrouting/frr:10.7.1, eigrp4r 0.1.0, Ruby 3.3.8",
+    "faults": {
+      "truncated": "went down: holding_time_expired",
+      "bad_checksum": "kept up",
+      "bad_version": "kept up",
+      "unknown_vrid": "kept up",
+      "as_mismatch": "went down: holding_time_expired",
+      "bad_tlv_length": "route taken; acknowledged",
+      "auth_mismatch": "route taken; acknowledged",
+      "source_not_link_local": "not run: an IPv6 source, and eigrp4r-sim sends IPv4 only",
+      "k_value_mismatch": "went down: listed down",
+      "ack_on_multicast": "route taken; acknowledged",
+      "duplicate": "route taken; acknowledged again",
+      "sequence_reused": "route taken; acknowledged again",
+      "out_of_order": "route taken; acknowledged",
+      "update_from_pending": "route taken; not acknowledged; neighbor pending",
+      "not_in_cr_mode": "route taken; not acknowledged"
+    },
+    "behaviours": {
+      "silent": "went down after 2.9 s: holding_time_expired",
+      "no_ack": "never Active; nothing sent; kept up 90 s",
+      "no_reply": "never Active; nothing sent; kept up 90 s",
+      "sia_reply": "never Active; nothing sent; kept up 90 s",
+      "k_mismatch": "no adjacency; FRR lists it down",
+      "skip_init": "pending at first; route taken before the INIT exchange ended; then up; route taken once up",
+      "flap": "route kept through the flap",
+      "reorder": "every route stands"
+    }
+  }
+}
