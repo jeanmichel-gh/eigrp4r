@@ -31,8 +31,9 @@ require 'eigrp4r'
 # entry of EIGRP::Fault and every EIGRP::Behaviour, from eigrp4r-sim to
 # eigrp4rd, in network namespaces. eigrp4rd is held to what RFC 7868
 # expects, but where KNOWN says why not. With EIGRP4R_MATRIX_DOC set, a
-# whole run writes docs/fault-matrix.md (FaultMatrix.render). Root, as
-# the interop tier; EIGRP4R_REQUIRE_FRR makes a run that cannot fail.
+# whole run saves eigrp4rd's column (FaultMatrix.save). FRR's column is
+# fault_matrix_frr_test.rb. Root, as the interop tier;
+# EIGRP4R_REQUIRE_FRR makes a run that cannot fail.
 class FaultMatrix_Test < Test::Unit::TestCase
   include EIGRP
 
@@ -47,13 +48,15 @@ class FaultMatrix_Test < Test::Unit::TestCase
   class << self
     attr_accessor :rows, :behaviours
 
+    # With EIGRP4R_MATRIX_DOC set, a whole run saves eigrp4rd's column in
+    # docs/fault-matrix.json and renders docs/fault-matrix.md again.
     def shutdown
-      path = ENV['EIGRP4R_MATRIX_DOC']
-      return unless path && rows && behaviours
+      return unless ENV['EIGRP4R_MATRIX_DOC'] && rows && behaviours
 
-      File.write(path, FaultMatrix.render(rows, behaviours, versions: "eigrp4r #{EIGRP::VERSION}, Ruby #{RUBY_VERSION}",
-                                                             date: Time.now.utc.strftime('%F'), kernel: `uname -r`.strip,
-                                                             known: FaultMatrix::KNOWN))
+      FaultMatrix.save(:eigrp4rd, 'date' => Time.now.utc.strftime('%F'), 'kernel' => `uname -r`.strip,
+                                  'versions' => "eigrp4r #{EIGRP::VERSION}, Ruby #{RUBY_VERSION}",
+                                  'faults' => rows.to_h { [_1[:name].to_s, _1[:eigrp4rd]] },
+                                  'behaviours' => behaviours.to_h { [_1[:name].to_s, _1[:eigrp4rd]] })
     end
   end
 

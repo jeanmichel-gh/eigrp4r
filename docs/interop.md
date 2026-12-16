@@ -194,3 +194,42 @@ The fixtures of step 1 (`test/fixtures/`, FRR 10.7.1 in Docker) record
 more: a multicast UPDATE with a non-zero acknowledgment, UPDATEs left
 unsigned under HMAC-SHA-256, and no adjacency under MD5.
 `docs/authentication.md` says why, and what FRR does with ours.
+
+## FRR as the receiver of the fault matrix, `test/interop/fault_matrix_frr_test.rb`
+
+Step 10 (routescope `docs/design/eigrp.md`): every entry of
+`EIGRP::Fault` and every `EIGRP::Behaviour`, sent by `eigrp4r-sim` to
+FRR's `eigrpd`. FRR's column of `docs/fault-matrix.md` is FRR 10.7.1's,
+the release CI runs (`.github/workflows/frr-behaviour.yml`, on Mondays,
+on demand, and when the catalog, the behaviours, the sim or the matrix
+change). It records, and holds FRR to nothing.
+
+Measured 2026-12-15 on ospflab:
+
+- **FRR 10.7.1 takes what RFC 7868 has it discard.** A HELLO with a bad
+  checksum, header version 3, or virtual router 0x8000 keeps the
+  adjacency up; an UPDATE whose last TLV runs past its end, or with an
+  MD5 TLV when FRR uses none, has its route taken and acknowledged; so
+  does an out-of-order UPDATE, and one with the CR-Flag when FRR is not
+  in CR-Mode. The document lists each.
+- **FRR 10.5.1's eigrpd aborts on two entries.** `truncated`, a packet
+  of 12 octets: "stream_forward_getp(): assertion (0) failed", from
+  `eigrp_read`. `bad_tlv_length`: "stream_getl(): assertion (0)
+  failed", from `eigrp_read_ipv4_tlv`. 10.7.1 does neither. The test
+  records such a cell as "eigrpd aborted" and starts FRR again.
+- **On some adjacencies FRR runs no hold timer.** `show ip eigrp
+  neighbors` prints `-` in Hold, and FRR keeps a neighbor that has gone
+  silent for 20 s and more; on the others it drops it at its 3 s hold
+  time. Seen on 10.5.1 and 10.7.1, once in each whole run. A HELLO entry
+  and `silent` need the timer, so the test forms the adjacency again
+  until FRR runs one, and prints how many tries it took. This may be why a
+  gone neighbor's routes stay, above.
+- **It keeps a neighbor it took down for other K-values,** listed as
+  Down. In 10.7.1 it stayed through `clear ip eigrp neighbors`, and only
+  a restart forgot it.
+- **It never goes Active,** as reading 1 found: under `no_ack`,
+  `no_reply` and `sia_reply` it sent nothing for 90 s.
+
+In FRR's image, `pkill -x zebra` finds no process, and nothing reaps a
+daemon that exits, so the test stops FRR by pid and waits until both
+daemons are gone or zombies.

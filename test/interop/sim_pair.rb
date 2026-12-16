@@ -88,7 +88,13 @@ class SimPair < Pair
 
   private
 
-  def calls(list, every:)
+  def calls(list, every:) = SimPair.calls(ns[:b], list, every: every)
+
+  # +list+'s calls, [method, path, body] each, to an eigrp4r-sim whose API
+  # is on 127.0.0.1:API_PORT in network namespace +netns+, from one Ruby
+  # inside it, +every+ seconds apart: [[status, answer], ...], or nil
+  # while it does not answer. fault_matrix_frr_test.rb uses it too.
+  def self.calls(netns, list, every:)
     script = <<~RUBY
       require 'net/http'
       require 'json'
@@ -100,7 +106,7 @@ class SimPair < Pair
       end
       print JSON.generate(out)
     RUBY
-    out, status = Open3.capture2e('ip', 'netns', 'exec', ns[:b], RbConfig.ruby, '-e', script)
+    out, status = Open3.capture2e('ip', 'netns', 'exec', netns, RbConfig.ruby, '-e', script)
     status.success? ? JSON.parse(out) : nil
   end
 end
