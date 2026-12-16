@@ -151,7 +151,10 @@ test/interop/       root, FRR natively in network namespaces: lab.rb,
                     eigrp4r capture live, with tcpdump; sim_pair.rb,
                     Pair with eigrp4r-sim in b: sim_test.rb, eigrp4r-sim
                     against eigrp4rd, and fault_matrix_test.rb, every
-                    fault and behaviour against eigrp4rd, which writes
+                    fault and behaviour against eigrp4rd;
+                    fault_matrix_frr_test.rb, the same against FRR's
+                    eigrpd (step 10); each saves its column in
+                    docs/fault-matrix.json and renders
                     docs/fault-matrix.md (fault_matrix.rb); net.rb, any
                     number of namespaces, each eigrp4rd, FRR (natively or
                     in EIGRP4R_FRR_IMAGE's container) or the speaker:
@@ -490,5 +493,5 @@ put RIP first.
 | 5. `Fault`, `Behaviour`, the functional tier | In three topics. 5a, `EIGRP::Fault`, one crafted packet per finding, and the functional tier with each sent to our `Router` (`docs/faults.md`): built (#13). 5b, `EIGRP::Behaviour`, the eight of `docs/design/eigrp.md`, each beside our `Router` (`docs/faults.md`, "Behaviours"): built (#14). 5c, the property test on 300 random topologies (`docs/dual.md`, "Tests"), and the two DUAL fixes it found: built (#16) |
 | 6. `eigrp4r-sim` and the fault matrix | In two topics. 6a, `eigrp4r-sim`, the injector over HTTP, on eigrp4rd's Runner and raw sockets (`docs/sim.md`): built (#17). 6b, the fault matrix: every catalog entry and behaviour from `eigrp4r-sim` against `eigrp4rd` in network namespaces, held to RFC 7868 in CI's interop job, `docs/fault-matrix.md` held by a unit test: built (#18). `eigrp4rd` meets the RFC on every entry sent; `source_not_link_local` is not sent (IPv6). FRR's column is step 10 |
 | 7. Authentication, confirmed on the wire against FRR | MD5 and HMAC-SHA-256 with FRR's digests, per interface, in eigrp4rd and eigrp4r-sim (`docs/authentication.md`): built (#19); the API gives the key only to a user who may change the file. Confirmed one way: every packet FRR 10.5.1 signed with MD5, and 10.7.1 in either mode, checks with its key, and fails with another but an MD5 INIT, whose digest has no key; we sign as FRR does. FRR accepting ours stays unverified, since neither release tested checks a digest it could accept. Under HMAC-SHA-256 FRR's unsigned packets are discarded, as 6.7.2 asks. No authenticated adjacency forms with either release in either mode (the owner, 2026-12-14; routescope `docs/design/eigrp.md`, "From step 7's measurements") |
-| 8, 9. routescope's integration, views and labs | After `develop-eigrp` is merged into `master`, with steps 1 to 7 (the owner, 2026-12-15). In routescope's feature freeze the integration comes first: the pin, the CI checkout and the images. The views, the capture helper in the host bundle and the labs wait until Beta 1 is shared |
-| 10. FRR's behaviour | Last; may be deferred or skipped |
+| 8, 9. routescope's integration, views and labs | Built in routescope, on `master` at 0710875: the integration (routescope #596), and the views and the labs `eigrp-lab` and `eigrp-frr` (routescope #597, `docs/design/eigrp-views.md`) |
+| 10. FRR's behaviour | FRR's column of the fault matrix and the behaviours, FRR's eigrpd the receiver (`test/interop/fault_matrix_frr_test.rb`); each column saved in `docs/fault-matrix.json`; `frr-behaviour.yml` runs FRR 10.7.1 on Mondays, on demand and when the catalog, behaviours, sim or matrix change, and records, gating nothing. FRR 10.7.1 differs from the RFC on seven entries; 10.5.1's eigrpd aborts on two (`docs/interop.md`) |
