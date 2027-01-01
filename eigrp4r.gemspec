@@ -8,7 +8,7 @@ Gem::Specification.new do |s|
   s.description = 'A pure Ruby library to build, parse and send EIGRP (RFC 7868), ' \
                   'valid or not, for routing labs and protocol tests.'
   s.homepage = 'https://github.com/jeanmichel-gh/eigrp4r'
-  s.license = 'GPL-3.0-or-later'
+  s.license = 'BSD-2-Clause'
   s.require_paths = ['.']
   s.bindir = 'exe'
   s.executables = %w[eigrp4r eigrp4rd eigrp4r-cli eigrp4r-sim]

@@ -251,10 +251,9 @@ Dockerfile          the images routescope builds: eigrp4r (eigrp4rd,
   `--enable-frozen-string-literal`. An octet buffer is `String.new`,
   which is binary, never `+''`.
 - Two space indent.
-- A new Ruby file starts with the GPL header of `eigrp/packet.rb`, with
-  "This file is part of EIGRP4R". The license for now is GPL 3 or later,
-  until the owner reviews the licenses of all the repositories
-  together.
+- A new Ruby file starts with the header of `eigrp/packet.rb`, with
+  "This file is part of EIGRP4R". The license is BSD 2-Clause
+  (the owner, 2027-01-01, for every protocol repository).
 
 ## Time and execution
 
